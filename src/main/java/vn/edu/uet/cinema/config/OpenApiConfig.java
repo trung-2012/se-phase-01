@@ -42,6 +42,12 @@ public class OpenApiConfig {
 		Map.entry("POST /api/auth/login", Set.of("400", "401")),
 		Map.entry("POST /api/auth/verify-email", Set.of("400", "401", "404", "409")),
 		Map.entry("GET /api/me", Set.of("401", "404")),
+		Map.entry("PUT /api/me/password", Set.of("400", "401", "404")),
+		Map.entry("GET /api/admins", Set.of("401", "403")),
+		Map.entry("POST /api/admins", Set.of("400", "401", "403", "409")),
+		Map.entry("POST /api/admins/{id}/enable", Set.of("400", "401", "403", "404")),
+		Map.entry("POST /api/admins/{id}/disable", Set.of("400", "401", "403", "404", "409")),
+		Map.entry("GET /api/audit-logs", Set.of("400", "401", "403")),
 		Map.entry("POST /api/me/verification", Set.of("401", "404", "409")),
 		Map.entry("POST /api/cinemas", Set.of("400", "401", "403")),
 		Map.entry("GET /api/cinemas", Set.of("401")),
@@ -103,6 +109,8 @@ public class OpenApiConfig {
 		Map<String, Set<String>> nonblankFields = Map.of(
 			"RegisterRequest", Set.of("email", "fullName"),
 			"LoginRequest", Set.of("email", "password"),
+			"ChangePasswordRequest", Set.of("currentPassword", "newPassword"),
+			"CreateAdminRequest", Set.of("email", "fullName"),
 			"VerifyEmailRequest", Set.of("token"),
 			"CinemaRequest", Set.of("name", "address"),
 			"AuditoriumRequest", Set.of("name"),
@@ -300,6 +308,8 @@ public class OpenApiConfig {
 	private static void hideStorageLimits(OpenAPI openApi) {
 		Map<String, Set<String>> storageLimits = Map.of(
 			"RegisterRequest", Set.of("email", "password", "fullName"),
+			"ChangePasswordRequest", Set.of("newPassword"),
+			"CreateAdminRequest", Set.of("email", "password", "fullName"),
 			"CinemaRequest", Set.of("name"),
 			"AuditoriumRequest", Set.of("name"),
 			"MovieRequest", Set.of("title", "genre"));

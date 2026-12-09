@@ -18,6 +18,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -68,6 +69,13 @@ class AccountController {
 		return AccountResponse.from(accounts.get(UUID.fromString(jwt.getSubject())));
 	}
 
+	@PutMapping("/api/me/password")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Operation(summary = "Change own password", description = "Rotates the authenticated account's password at runtime "
+		+ "without restarting the service. Returns 401 if the current password does not match.")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	void changePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChangePasswordRequest request) {
+		accounts.changePassword(UUID.fromString(jwt.getSubject()), request.currentPassword(), request.newPassword());
 	@PostMapping("/api/me/verification")
 	@Operation(summary = "Request email verification token", description = "Generates a fresh email verification token for "
 		+ "the authenticated unverified account. Returns 409 if the email is already verified.")
@@ -102,6 +110,16 @@ class AccountController {
 		example = "alice@example.com") String email,
 		@NotBlank @Schema(description = "Account password.", minLength = 1,
 			example = "correctHorseBatteryStaple") String password) {
+	}
+
+	record ChangePasswordRequest(
+		@NotBlank(message = "Current password is required")
+		@Schema(description = "Existing account password.", minLength = 1,
+			example = "correctHorseBatteryStaple") String currentPassword,
+		@NotBlank(message = "New password is required")
+		@Size(min = 8, message = "Password must be at least 8 characters") @RegistrationPasswordLimit
+		@Schema(description = "New password with a minimum length of 8 characters.", minLength = 8,
+			example = "newerHorseBatteryStaple") String newPassword) {
 	}
 
 	record TokenResponse(@Schema(description = "Signed HS256 access token.") String accessToken,

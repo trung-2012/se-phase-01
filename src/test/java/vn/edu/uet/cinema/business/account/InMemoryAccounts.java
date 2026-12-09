@@ -1,6 +1,8 @@
 package vn.edu.uet.cinema.business.account;
 
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +36,19 @@ public class InMemoryAccounts implements AccountRepository {
 	@Override
 	public boolean existsByEmail(String email) {
 		return findByEmail(email).isPresent();
+	}
+
+	@Override
+	public List<Account> findByRole(Role role) {
+		return rows.values().stream()
+			.filter(a -> a.role() == role)
+			.sorted(Comparator.comparing(Account::email))
+			.toList();
+	}
+
+	@Override
+	public long countByRoleAndEnabledTrue(Role role) {
+		return rows.values().stream().filter(a -> a.role() == role && a.enabled()).count();
 	}
 
 	@Override

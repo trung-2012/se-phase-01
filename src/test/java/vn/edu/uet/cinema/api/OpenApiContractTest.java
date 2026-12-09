@@ -28,6 +28,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.uet.cinema.CinemaApplication;
 import vn.edu.uet.cinema.business.account.AccountService;
+import vn.edu.uet.cinema.business.audit.AuditService;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.booking.BookingService;
 import vn.edu.uet.cinema.business.cinema.CinemaService;
@@ -45,6 +46,8 @@ class OpenApiContractTest {
 	private static final String PROBLEM = "application/problem+json";
 	private static final Map<String, String> SUCCESS_RESPONSES = Map.ofEntries(
 		Map.entry("POST /api/auth/register", "201"),
+		Map.entry("PUT /api/me/password", "204"),
+		Map.entry("POST /api/admins", "201"),
 		Map.entry("POST /api/cinemas", "201"),
 		Map.entry("DELETE /api/cinemas/{id}", "204"),
 		Map.entry("POST /api/cinemas/{id}/auditoriums", "201"),
@@ -60,6 +63,12 @@ class OpenApiContractTest {
 		Map.entry("POST /api/auth/login", Set.of("400", "401")),
 		Map.entry("POST /api/auth/verify-email", Set.of("400", "401", "404", "409")),
 		Map.entry("GET /api/me", Set.of("401", "404")),
+		Map.entry("PUT /api/me/password", Set.of("400", "401", "404")),
+		Map.entry("GET /api/admins", Set.of("401", "403")),
+		Map.entry("POST /api/admins", Set.of("400", "401", "403", "409")),
+		Map.entry("POST /api/admins/{id}/enable", Set.of("400", "401", "403", "404")),
+		Map.entry("POST /api/admins/{id}/disable", Set.of("400", "401", "403", "404", "409")),
+		Map.entry("GET /api/audit-logs", Set.of("400", "401", "403")),
 		Map.entry("POST /api/me/verification", Set.of("401", "404", "409")),
 		Map.entry("POST /api/cinemas", Set.of("400", "401", "403")),
 		Map.entry("GET /api/cinemas", Set.of("401")),
@@ -93,6 +102,8 @@ class OpenApiContractTest {
 	@MockitoBean
 	AccountService accounts;
 	@MockitoBean
+	AuditService audit;
+	@MockitoBean
 	CinemaService cinemas;
 	@MockitoBean
 	AuditoriumService auditoriums;
@@ -122,6 +133,9 @@ class OpenApiContractTest {
 		Map<String, Object> validationProblem = map(schemas.get("ValidationProblem"));
 		Map<String, Object> properties = map(validationProblem.get("properties"));
 
+		assertThat(ERROR_MATRIX).hasSize(34);
+		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
+			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(34);
 		assertThat(ERROR_MATRIX).hasSize(30);
 		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
 			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(30);
@@ -174,18 +188,24 @@ class OpenApiContractTest {
 				}
 			}
 			boolean shouldRequireBearer = path.startsWith("/api/me") || path.startsWith("/api/bookings")
+				|| path.startsWith("/api/admins") || path.startsWith("/api/audit-logs")
 				|| !method.equals("get") && !path.startsWith("/api/auth/");
 			assertThat(operation.containsKey("security")).as(expected.getKey()).isEqualTo(shouldRequireBearer);
 			if (shouldRequireBearer) {
 				secured++;
 			}
 		}
+		assertThat(secured).isEqualTo(23);
+		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Admins", "Cinemas", "Auditoriums", "Movies",
+			"Showtimes", "Bookings");
 		assertThat(secured).isEqualTo(18);
 		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings");
 		assertSecurityProblemExamples(responses);
 
 		assertRequestExamples(schemas, "RegisterRequest", "email", "password", "fullName");
 		assertRequestExamples(schemas, "LoginRequest", "email", "password");
+		assertRequestExamples(schemas, "ChangePasswordRequest", "currentPassword", "newPassword");
+		assertRequestExamples(schemas, "CreateAdminRequest", "email", "password", "fullName");
 		assertRequestExamples(schemas, "VerifyEmailRequest", "token");
 		assertRequestExamples(schemas, "CinemaRequest", "name", "address");
 		assertRequestExamples(schemas, "AuditoriumRequest", "name", "rows", "seatsPerRow", "vipRows", "coupleRows");
@@ -203,6 +223,8 @@ class OpenApiContractTest {
 			});
 		assertNoStorageCeilings(schemas, "RegisterRequest", "email", "fullName");
 		assertNoStorageCeilings(schemas, "RegisterRequest", "password");
+		assertNoStorageCeilings(schemas, "ChangePasswordRequest", "newPassword");
+		assertNoStorageCeilings(schemas, "CreateAdminRequest", "email", "fullName", "password");
 		assertNoStorageCeilings(schemas, "CinemaRequest", "name", "address");
 		assertNoStorageCeilings(schemas, "AuditoriumRequest", "name");
 		assertNoStorageCeilings(schemas, "MovieRequest", "title", "genre", "description", "posterUrl");
