@@ -52,6 +52,12 @@ class BookingApiTest {
 		UUID showtimeId = showtime(hall);
 		Seat a1 = hall.seats().get(0);
 		Seat b1 = hall.seats().get(2);
+        // Warm the auditorium cache before booking
+        mvc.perform(get("/api/showtimes/" + showtimeId + "/seats"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].status")
+                .value(contains("AVAILABLE", "AVAILABLE",
+                                "AVAILABLE", "AVAILABLE")));
 
 		mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + customer())
 				.contentType(MediaType.APPLICATION_JSON).content(bookingJson(showtimeId, a1.id(), b1.id())))
@@ -267,7 +273,14 @@ class BookingApiTest {
 		String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		return JsonPath.read(body, "$.accessToken");
+		String token = JsonPath.read(body, "$.accessToken");
+		String verificationBody = mvc.perform(post("/api/me/verification").header("Authorization", "Bearer " + token))
+			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String verificationToken = JsonPath.read(verificationBody, "$.verificationToken");
+		mvc.perform(post("/api/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\":\"%s\"}".formatted(verificationToken)))
+			.andExpect(status().isOk());
+		return token;
 	}
 
 	private static String bookingJson(UUID showtimeId, UUID... seatIds) {

@@ -5,6 +5,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 import vn.edu.uet.cinema.business.account.Account;
 import vn.edu.uet.cinema.business.account.Role;
@@ -21,6 +22,9 @@ class AccountEntity {
 	@Enumerated(EnumType.STRING)
 	private Role role;
 	private boolean enabled;
+	private boolean emailVerified;
+	private String verificationToken;
+	private Instant verificationExpiresAt;
 
 	protected AccountEntity() {
 	}
@@ -33,10 +37,15 @@ class AccountEntity {
 		entity.fullName = account.fullName();
 		entity.role = account.role();
 		entity.enabled = account.enabled();
+		entity.emailVerified = account.emailVerified();
+		entity.verificationToken = account.verificationToken();
+		entity.verificationExpiresAt = account.verificationExpiresAt();
 		return entity;
 	}
 
 	Account toAccount() {
 		return new Account(id, email, passwordHash, fullName, role, enabled);
+		return new Account(id, email, passwordHash, fullName, role, true, emailVerified, verificationToken,
+			verificationExpiresAt);
 	}
 }

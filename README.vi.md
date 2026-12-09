@@ -242,6 +242,8 @@ Base path: `/api`. Swagger UI và [`docs/openapi.json`](docs/openapi.json) có �
 | **Admins** | `GET /admins`, `POST /admins` | Admin |
 | | `POST /admins/{id}/enable`, `POST /admins/{id}/disable` | Admin |
 | | `GET /audit-logs` | Admin |
+| | `POST /auth/verify-email` | Public |
+| | `GET /me`, `POST /me/verification` | Đã đăng nhập |
 | **Cinemas** | `GET /cinemas`, `GET /cinemas/{id}` | Public |
 | | `POST /cinemas`, `PUT /cinemas/{id}`, `DELETE /cinemas/{id}` | Admin |
 | **Auditoriums** | `GET /cinemas/{id}/auditoriums`, `GET /auditoriums/{id}` | Public |
@@ -312,7 +314,6 @@ Phase 1 cố ý chưa làm những việc dưới đây; phase 2 sẽ chạy l�
 
 | Vấn đề | Mức độ | Tác động | Hướng xử lý ở phase 2 |
 |---|---|---|---|
-| Giữ ghế mà không mua | Cao | Nhiều tài khoản miễn phí có thể cùng nhau giữ ghế của một suất chiếu mà không thanh toán | Giới hạn số lần giữ ghế, xác minh email trước khi đặt vé |
 | Thanh toán giả lập | Cao | Chưa có cổng thanh toán: thanh toán không thể thất bại và hoàn tiền không chuyển tiền thật | Tích hợp cổng thanh toán; thu tiền và hoàn tiền phải idempotent |
 | Không thu hồi được token | Cao | Token bị lộ vẫn dùng được hết một giờ; không có logout | Access token thời hạn ngắn kèm refresh token thu hồi được |
 | Không có rate limit | Cao | Mật khẩu có thể bị brute-force và các endpoint có thể bị làm ngập | Giới hạn theo IP và theo tài khoản |

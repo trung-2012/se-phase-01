@@ -1,6 +1,8 @@
 package vn.edu.uet.cinema.business.account;
 
 import java.util.List;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,6 +11,8 @@ import vn.edu.uet.cinema.business.NotFoundException;
 import vn.edu.uet.cinema.business.audit.AuditService;
 
 public class AccountService {
+
+	private static final Duration VERIFICATION_TTL = Duration.ofHours(24);
 
 	private final AccountRepository accounts;
 	private final PasswordHasher passwordHasher;
@@ -27,7 +31,7 @@ public class AccountService {
 		this.dummyHash = passwordHasher.hash("not-a-real-password");
 	}
 
-	/** Self-registration always creates a Customer; Admins are seeded or created by an existing Admin. */
+	/** Self-registration always creates an unverified Customer; Admins are seeded or created by an existing Admin. */
 	public Account registerCustomer(String email, String password, String fullName) {
 		String normalizedEmail = normalize(email);
 		if (accounts.existsByEmail(normalizedEmail)) {
@@ -49,6 +53,26 @@ public class AccountService {
 			return;
 		}
 		ensureAdmin(email, password);
+			fullName.strip(), Role.CUSTOMER, true, false, UUID.randomUUID().toString(),
+			Instant.now().plus(VERIFICATION_TTL)));
+	}
+
+	public Account requestVerification(UUID accountId) {
+		Account account = get(accountId);
+		if (account.emailVerified()) {
+			throw new ConflictException("Email is already verified");
+		}
+		return accounts.save(account.withVerification(UUID.randomUUID().toString(),
+			Instant.now().plus(VERIFICATION_TTL)));
+	}
+
+	public Account verifyEmail(String token) {
+		Account account = accounts.findByVerificationToken(token.strip())
+			.orElseThrow(() -> new NotFoundException("Verification token not found"));
+		if (account.verificationExpiresAt() == null || Instant.now().isAfter(account.verificationExpiresAt())) {
+			throw new ConflictException("Verification token has expired");
+		}
+		return accounts.save(account.verified());
 	}
 
 	/**

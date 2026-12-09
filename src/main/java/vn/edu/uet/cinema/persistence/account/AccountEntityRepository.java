@@ -10,6 +10,8 @@ interface AccountEntityRepository extends JpaRepository<AccountEntity, UUID> {
 
 	Optional<AccountEntity> findByEmail(String email);
 
+	Optional<AccountEntity> findByVerificationToken(String verificationToken);
+
 	boolean existsByEmail(String email);
 
 	List<AccountEntity> findByRoleOrderByEmailAsc(Role role);

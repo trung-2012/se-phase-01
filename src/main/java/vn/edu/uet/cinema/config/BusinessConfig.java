@@ -13,6 +13,7 @@ import vn.edu.uet.cinema.business.auditorium.AuditoriumRepository;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.booking.BookingRepository;
 import vn.edu.uet.cinema.business.booking.BookingService;
+import vn.edu.uet.cinema.business.booking.HoldRateLimiter;
 import vn.edu.uet.cinema.business.cinema.CinemaRepository;
 import vn.edu.uet.cinema.business.cinema.CinemaService;
 import vn.edu.uet.cinema.business.movie.MovieRepository;
@@ -58,8 +59,9 @@ class BusinessConfig {
 	}
 
 	@Bean
-	BookingService bookingService(ShowtimeService showtimes, BookingRepository bookings) {
-		return new BookingService(showtimes, bookings);
+	BookingService bookingService(ShowtimeService showtimes, BookingRepository bookings, AccountRepository accounts,
+		HoldRateLimiter holdRateLimiter) {
+		return new BookingService(showtimes, bookings, accounts, holdRateLimiter);
 	}
 
 	/** Seeds the initial Admin if ADMIN_PASSWORD is set, or verifies an active Admin already exists. */

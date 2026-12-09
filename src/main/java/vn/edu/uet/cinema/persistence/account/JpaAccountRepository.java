@@ -30,6 +30,11 @@ class JpaAccountRepository implements AccountRepository {
 	}
 
 	@Override
+	public Optional<Account> findByVerificationToken(String verificationToken) {
+		return jpa.findByVerificationToken(verificationToken).map(AccountEntity::toAccount);
+	}
+
+	@Override
 	public boolean existsByEmail(String email) {
 		return jpa.existsByEmail(email);
 	}

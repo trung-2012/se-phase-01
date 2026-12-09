@@ -10,6 +10,8 @@ public interface AccountRepository {
 
 	Optional<Account> findByEmail(String email);
 
+	Optional<Account> findByVerificationToken(String verificationToken);
+
 	boolean existsByEmail(String email);
 
 	List<Account> findByRole(Role role);

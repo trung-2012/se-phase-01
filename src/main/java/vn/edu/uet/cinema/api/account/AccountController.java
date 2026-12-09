@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -75,6 +76,20 @@ class AccountController {
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	void changePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChangePasswordRequest request) {
 		accounts.changePassword(UUID.fromString(jwt.getSubject()), request.currentPassword(), request.newPassword());
+	@PostMapping("/api/me/verification")
+	@Operation(summary = "Request email verification token", description = "Generates a fresh email verification token for "
+		+ "the authenticated unverified account. Returns 409 if the email is already verified.")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	VerificationTokenResponse requestVerification(@AuthenticationPrincipal Jwt jwt) {
+		Account account = accounts.requestVerification(UUID.fromString(jwt.getSubject()));
+		return new VerificationTokenResponse(account.verificationToken(), account.verificationExpiresAt());
+	}
+
+	@PostMapping("/api/auth/verify-email")
+	@Operation(summary = "Verify email address", description = "Marks the customer account matching the verification token "
+		+ "as verified so it can create seat holds. Returns 404 if unknown or 409 if expired.")
+	AccountResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+		return AccountResponse.from(accounts.verifyEmail(request.token()));
 	}
 
 	// BCrypt only reads the first 72 bytes of a password.
@@ -112,14 +127,28 @@ class AccountController {
 		@Schema(description = "Token lifetime in seconds.", example = "3600") long expiresIn) {
 	}
 
+	record VerifyEmailRequest(
+		@NotBlank(message = "Verification token is required")
+		@Schema(description = "Verification token issued for the account.", minLength = 1,
+			example = "550e8400-e29b-41d4-a716-446655440099") String token) {
+	}
+
+	record VerificationTokenResponse(
+		@Schema(description = "Verification token to submit to /api/auth/verify-email.") String verificationToken,
+		@Schema(description = "UTC timestamp when the token expires.") Instant expiresAt) {
+	}
+
 	record AccountResponse(@Schema(description = "Account identifier.", example = "550e8400-e29b-41d4-a716-446655440000")
 		UUID id,
 		@Schema(description = "Normalized email address.", example = "alice@example.com") String email,
 		@Schema(description = "Account holder's full name.", example = "Alice Nguyen") String fullName,
-		@Schema(description = "Account role.", example = "CUSTOMER") String role) {
+		@Schema(description = "Account role.", example = "CUSTOMER") String role,
+		@Schema(description = "Whether the account's email address has been verified.", example = "true")
+		boolean emailVerified) {
 
 		static AccountResponse from(Account account) {
-			return new AccountResponse(account.id(), account.email(), account.fullName(), account.role().name());
+			return new AccountResponse(account.id(), account.email(), account.fullName(), account.role().name(),
+				account.emailVerified());
 		}
 	}
 }

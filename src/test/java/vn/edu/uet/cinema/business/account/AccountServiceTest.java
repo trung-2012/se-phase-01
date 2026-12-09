@@ -143,6 +143,20 @@ class AccountServiceTest {
 	void blankBootstrapFailsWhenNoActiveAdminExists() {
 		assertThatThrownBy(() -> service.bootstrapAdmin("root@cinema.local", ""))
 			.isInstanceOf(IllegalStateException.class);
+	void customerStartsUnverifiedAndCanVerifyEmailWithToken() {
+		Account registered = service.registerCustomer("alice@example.com", "secret123", "Alice");
+		assertThat(registered.emailVerified()).isFalse();
+		assertThat(registered.verificationToken()).isNotBlank();
+
+		Account refreshed = service.requestVerification(registered.id());
+		assertThat(refreshed.verificationToken()).isNotBlank();
+
+		Account verified = service.verifyEmail(refreshed.verificationToken());
+		assertThat(verified.emailVerified()).isTrue();
+		assertThat(verified.verificationToken()).isNull();
+
+		assertThatThrownBy(() -> service.requestVerification(verified.id()))
+			.isInstanceOf(ConflictException.class);
 	}
 
 	private static class PrefixHasher implements PasswordHasher {

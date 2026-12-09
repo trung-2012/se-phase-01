@@ -61,6 +61,7 @@ class OpenApiContractTest {
 	private static final Map<String, Set<String>> ERROR_MATRIX = Map.ofEntries(
 		Map.entry("POST /api/auth/register", Set.of("400", "401", "409")),
 		Map.entry("POST /api/auth/login", Set.of("400", "401")),
+		Map.entry("POST /api/auth/verify-email", Set.of("400", "401", "404", "409")),
 		Map.entry("GET /api/me", Set.of("401", "404")),
 		Map.entry("PUT /api/me/password", Set.of("400", "401", "404")),
 		Map.entry("GET /api/admins", Set.of("401", "403")),
@@ -68,6 +69,7 @@ class OpenApiContractTest {
 		Map.entry("POST /api/admins/{id}/enable", Set.of("400", "401", "403", "404")),
 		Map.entry("POST /api/admins/{id}/disable", Set.of("400", "401", "403", "404", "409")),
 		Map.entry("GET /api/audit-logs", Set.of("400", "401", "403")),
+		Map.entry("POST /api/me/verification", Set.of("401", "404", "409")),
 		Map.entry("POST /api/cinemas", Set.of("400", "401", "403")),
 		Map.entry("GET /api/cinemas", Set.of("401")),
 		Map.entry("GET /api/cinemas/{id}", Set.of("400", "401", "404")),
@@ -88,7 +90,7 @@ class OpenApiContractTest {
 		Map.entry("GET /api/showtimes/{id}/seats", Set.of("400", "401", "404", "409")),
 		Map.entry("POST /api/showtimes/{id}/cancellation", Set.of("400", "401", "403", "404", "409")),
 		Map.entry("DELETE /api/showtimes/{id}", Set.of("400", "401", "403", "404", "409")),
-		Map.entry("POST /api/bookings", Set.of("400", "401", "403", "404", "409")),
+		Map.entry("POST /api/bookings", Set.of("400", "401", "403", "404", "409", "429")),
 		Map.entry("GET /api/bookings", Set.of("401", "403")),
 		Map.entry("GET /api/bookings/{id}", Set.of("400", "401", "403", "404")),
 		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "403", "404", "409")),
@@ -134,6 +136,9 @@ class OpenApiContractTest {
 		assertThat(ERROR_MATRIX).hasSize(34);
 		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
 			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(34);
+		assertThat(ERROR_MATRIX).hasSize(30);
+		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
+			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(30);
 		assertThat(api.get("security")).isNull();
 		assertThat(properties).containsKeys("type", "title", "status", "detail", "instance", "errors", "seatIds");
 		assertThat(new HashSet<>((List<?>) validationProblem.get("required")))
@@ -193,12 +198,15 @@ class OpenApiContractTest {
 		assertThat(secured).isEqualTo(23);
 		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Admins", "Cinemas", "Auditoriums", "Movies",
 			"Showtimes", "Bookings");
+		assertThat(secured).isEqualTo(18);
+		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings");
 		assertSecurityProblemExamples(responses);
 
 		assertRequestExamples(schemas, "RegisterRequest", "email", "password", "fullName");
 		assertRequestExamples(schemas, "LoginRequest", "email", "password");
 		assertRequestExamples(schemas, "ChangePasswordRequest", "currentPassword", "newPassword");
 		assertRequestExamples(schemas, "CreateAdminRequest", "email", "password", "fullName");
+		assertRequestExamples(schemas, "VerifyEmailRequest", "token");
 		assertRequestExamples(schemas, "CinemaRequest", "name", "address");
 		assertRequestExamples(schemas, "AuditoriumRequest", "name", "rows", "seatsPerRow", "vipRows", "coupleRows");
 		assertRequestExamples(schemas, "MovieRequest", "title", "description", "durationMinutes", "genre", "ageRating",
