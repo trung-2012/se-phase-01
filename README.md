@@ -238,7 +238,10 @@ Base path: `/api`. Swagger UI and [`docs/openapi.json`](docs/openapi.json) have 
 |---|---|---|
 | **Auth** | `POST /auth/register` | Public |
 | | `POST /auth/login` | Public |
-| | `GET /me` | Authenticated |
+| | `GET /me`, `PUT /me/password` | Authenticated |
+| **Admins** | `GET /admins`, `POST /admins` | Admin |
+| | `POST /admins/{id}/enable`, `POST /admins/{id}/disable` | Admin |
+| | `GET /audit-logs` | Admin |
 | **Cinemas** | `GET /cinemas`, `GET /cinemas/{id}` | Public |
 | | `POST /cinemas`, `PUT /cinemas/{id}`, `DELETE /cinemas/{id}` | Admin |
 | **Auditoriums** | `GET /cinemas/{id}/auditoriums`, `GET /auditoriums/{id}` | Public |
@@ -313,7 +316,6 @@ Phase 1 deliberately stops short of these; phase 2 reruns the [load test](docs/l
 | Simulated payment | High | No gateway: payments can't fail and refunds move no money | Integrate a payment gateway; make charges and refunds idempotent |
 | Tokens can't be revoked | High | A leaked token works for its full hour; no logout | Short-lived access tokens plus revocable refresh tokens |
 | No rate limiting | High | Login can be brute-forced and endpoints flooded | Per-IP and per-account limits |
-| One Admin | Medium | The Admin comes from env vars; no audit; rotating the password needs a restart | Admin management and an audit log |
 | Seat contention settled by the database alone | Medium | Under contention the service holds 200-400 it/s, and most database time goes to reading which Seats are taken | Cheaper seat-status reads, then compare pessimistic locking, optimistic locking and a booking queue ([ADR 0004](docs/adr/0004-seat-contention-via-unique-constraint-and-lazy-holds.md)) |
 | Seat layouts re-read every request | Medium | The most expensive browse query, though a layout never changes | Cache layouts per Auditorium |
 | Single instance | Medium | No failover or horizontal scaling; CI publishes an image but nothing deploys it | Several instances behind a load balancer |

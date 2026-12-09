@@ -1,5 +1,6 @@
 package vn.edu.uet.cinema.persistence.account;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -7,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import vn.edu.uet.cinema.business.account.Account;
 import vn.edu.uet.cinema.business.account.AccountRepository;
 import vn.edu.uet.cinema.business.account.EmailTakenException;
+import vn.edu.uet.cinema.business.account.Role;
 
 @Repository
 class JpaAccountRepository implements AccountRepository {
@@ -30,6 +32,16 @@ class JpaAccountRepository implements AccountRepository {
 	@Override
 	public boolean existsByEmail(String email) {
 		return jpa.existsByEmail(email);
+	}
+
+	@Override
+	public List<Account> findByRole(Role role) {
+		return jpa.findByRoleOrderByEmailAsc(role).stream().map(AccountEntity::toAccount).toList();
+	}
+
+	@Override
+	public long countByRoleAndEnabledTrue(Role role) {
+		return jpa.countByRoleAndEnabledTrue(role);
 	}
 
 	@Override

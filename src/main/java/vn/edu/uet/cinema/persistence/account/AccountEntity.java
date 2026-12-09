@@ -20,6 +20,7 @@ class AccountEntity {
 	private String fullName;
 	@Enumerated(EnumType.STRING)
 	private Role role;
+	private boolean enabled;
 
 	protected AccountEntity() {
 	}
@@ -31,10 +32,11 @@ class AccountEntity {
 		entity.passwordHash = account.passwordHash();
 		entity.fullName = account.fullName();
 		entity.role = account.role();
+		entity.enabled = account.enabled();
 		return entity;
 	}
 
 	Account toAccount() {
-		return new Account(id, email, passwordHash, fullName, role);
+		return new Account(id, email, passwordHash, fullName, role, enabled);
 	}
 }
