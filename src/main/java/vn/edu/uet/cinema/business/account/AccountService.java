@@ -1,11 +1,16 @@
 package vn.edu.uet.cinema.business.account;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
 
 public class AccountService {
+
+	private static final Duration VERIFICATION_TTL = Duration.ofHours(24);
 
 	private final AccountRepository accounts;
 	private final PasswordHasher passwordHasher;
@@ -18,14 +23,33 @@ public class AccountService {
 		this.dummyHash = passwordHasher.hash("not-a-real-password");
 	}
 
-	/** Self-registration always creates a Customer; Admins are seeded, never registered. */
+	/** Self-registration always creates an unverified Customer; Admins are seeded, never registered. */
 	public Account registerCustomer(String email, String password, String fullName) {
 		String normalizedEmail = normalize(email);
 		if (accounts.existsByEmail(normalizedEmail)) {
 			throw new EmailTakenException();
 		}
 		return accounts.save(new Account(UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password),
-			fullName.strip(), Role.CUSTOMER));
+			fullName.strip(), Role.CUSTOMER, true, false, UUID.randomUUID().toString(),
+			Instant.now().plus(VERIFICATION_TTL)));
+	}
+
+	public Account requestVerification(UUID accountId) {
+		Account account = get(accountId);
+		if (account.emailVerified()) {
+			throw new ConflictException("Email is already verified");
+		}
+		return accounts.save(account.withVerification(UUID.randomUUID().toString(),
+			Instant.now().plus(VERIFICATION_TTL)));
+	}
+
+	public Account verifyEmail(String token) {
+		Account account = accounts.findByVerificationToken(token.strip())
+			.orElseThrow(() -> new NotFoundException("Verification token not found"));
+		if (account.verificationExpiresAt() == null || Instant.now().isAfter(account.verificationExpiresAt())) {
+			throw new ConflictException("Verification token has expired");
+		}
+		return accounts.save(account.verified());
 	}
 
 	/**

@@ -8,6 +8,8 @@ import java.util.Set;
 import java.util.UUID;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.AccountRepository;
 import vn.edu.uet.cinema.business.showtime.PricedSeat;
 import vn.edu.uet.cinema.business.showtime.Showtime;
 import vn.edu.uet.cinema.business.showtime.ShowtimeService;
@@ -15,22 +17,43 @@ import vn.edu.uet.cinema.business.showtime.ShowtimeService;
 public class BookingService {
 
 	private static final Duration HOLD = Duration.ofMinutes(10);
+	private static final Duration HOLD_RATE_WINDOW = Duration.ofMinutes(15);
+	private static final int MAX_HOLDS_PER_WINDOW = 3;
 	private static final int MAX_SEATS = 8;
 
 	private final ShowtimeService showtimes;
 	private final BookingRepository bookings;
+	private final AccountRepository accounts;
+	private final HoldRateLimiter holdRateLimiter;
 
 	public BookingService(ShowtimeService showtimes, BookingRepository bookings) {
+		this(showtimes, bookings, null, HoldRateLimiter.unlimited());
+	}
+
+	public BookingService(ShowtimeService showtimes, BookingRepository bookings, AccountRepository accounts,
+		HoldRateLimiter holdRateLimiter) {
 		this.showtimes = showtimes;
 		this.bookings = bookings;
+		this.accounts = accounts;
+		this.holdRateLimiter = holdRateLimiter;
 	}
 
 	public Booking book(UUID customerId, UUID showtimeId, List<UUID> seatIds, Instant now) {
+		if (accounts != null) {
+			Account customer = accounts.findById(customerId)
+				.orElseThrow(() -> new NotFoundException("Account not found"));
+			if (!customer.emailVerified()) {
+				throw new ConflictException("Email must be verified before booking");
+			}
+		}
 		if (seatIds.isEmpty() || seatIds.size() > MAX_SEATS) {
 			throw new InvalidBookingException("A Booking has 1 to " + MAX_SEATS + " Seats");
 		}
 		if (Set.copyOf(seatIds).size() != seatIds.size()) {
 			throw new InvalidBookingException("Duplicate seatIds");
+		}
+		if (holdRateLimiter.countRecentAttempts(customerId, now.minus(HOLD_RATE_WINDOW)) >= MAX_HOLDS_PER_WINDOW) {
+			throw new HoldRateLimitException("Too many seat hold attempts; please try again later");
 		}
 		Showtime showtime = showtimes.getScheduled(showtimeId);
 		if (!now.isBefore(showtime.startsAt())) {
@@ -47,8 +70,10 @@ public class BookingService {
 		bookings.findLivePending(customerId, now).ifPresent(pending -> {
 			throw new ConflictException("Customer already has a Pending Booking " + pending.id());
 		});
-		return bookings.saveNew(new Booking(UUID.randomUUID(), customerId, showtimeId, BookingStatus.PENDING, now,
+		Booking saved = bookings.saveNew(new Booking(UUID.randomUUID(), customerId, showtimeId, BookingStatus.PENDING, now,
 			now.plus(HOLD), booked), now);
+		holdRateLimiter.recordAttempt(customerId, showtimeId, now);
+		return saved;
 	}
 
 	/** The Customer's own Bookings, newest first. */

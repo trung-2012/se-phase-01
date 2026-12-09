@@ -35,6 +35,7 @@ import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
 import vn.edu.uet.cinema.business.account.InvalidCredentialsException;
 import vn.edu.uet.cinema.business.auditorium.InvalidSeatLayoutException;
+import vn.edu.uet.cinema.business.booking.HoldRateLimitException;
 import vn.edu.uet.cinema.business.booking.InvalidBookingException;
 import vn.edu.uet.cinema.business.booking.SeatsTakenException;
 import vn.edu.uet.cinema.business.showtime.InvalidShowtimeException;
@@ -241,5 +242,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail invalidCredentials(InvalidCredentialsException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail holdRateLimit(HoldRateLimitException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
 	}
 }

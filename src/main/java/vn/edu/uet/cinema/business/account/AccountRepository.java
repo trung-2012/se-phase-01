@@ -9,6 +9,8 @@ public interface AccountRepository {
 
 	Optional<Account> findByEmail(String email);
 
+	Optional<Account> findByVerificationToken(String verificationToken);
+
 	boolean existsByEmail(String email);
 
 	/** @throws EmailTakenException if the email is already taken */

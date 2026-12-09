@@ -25,6 +25,13 @@ public class InMemoryAccounts implements AccountRepository {
 	}
 
 	@Override
+	public Optional<Account> findByVerificationToken(String verificationToken) {
+		return rows.values().stream()
+			.filter(a -> verificationToken.equals(a.verificationToken()))
+			.findFirst();
+	}
+
+	@Override
 	public boolean existsByEmail(String email) {
 		return findByEmail(email).isPresent();
 	}
