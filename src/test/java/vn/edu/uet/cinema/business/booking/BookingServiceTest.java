@@ -3,7 +3,9 @@ package vn.edu.uet.cinema.business.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -11,6 +13,9 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.account.Account;
+import vn.edu.uet.cinema.business.account.InMemoryAccounts;
+import vn.edu.uet.cinema.business.account.Role;
 import vn.edu.uet.cinema.business.auditorium.Auditorium;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.auditorium.InMemoryAuditoriums;
@@ -279,6 +284,44 @@ class BookingServiceTest {
 
 		assertThatThrownBy(() -> new BookingService(showtimes, racing).abandon(customerId, pending.id()))
 			.isInstanceOf(NotFoundException.class);
+	}
+
+	@Test
+	void rejectsUnverifiedCustomerAndRateLimitsHolds() {
+		InMemoryAccounts accounts = new InMemoryAccounts();
+		Account unverified = new Account(UUID.randomUUID(), "u@example.com", "h", "U", Role.CUSTOMER, true, false,
+			"tok", NOW.plusSeconds(3600));
+		accounts.save(unverified);
+		List<Instant> attempts = new ArrayList<>();
+		HoldRateLimiter limiter = new HoldRateLimiter() {
+			@Override
+			public long countRecentAttempts(UUID cid, Instant since) {
+				return attempts.stream().filter(t -> !t.isBefore(since)).count();
+			}
+
+			@Override
+			public void recordAttempt(UUID cid, UUID sid, Instant at) {
+				attempts.add(at);
+			}
+		};
+		BookingService guarded = new BookingService(showtimes, repository, accounts, limiter);
+
+		assertThatThrownBy(() -> guarded.book(unverified.id(), showtime.id(), List.of(standard.id()), NOW))
+			.isInstanceOf(ConflictException.class);
+
+		accounts.save(unverified.verified());
+		for (int i = 0; i < 3; i++) {
+			Booking b = guarded.book(unverified.id(), showtime.id(), List.of(standard.id()),
+				NOW.plusSeconds(i * 10L));
+			guarded.abandon(unverified.id(), b.id());
+		}
+		assertThatThrownBy(() -> guarded.book(unverified.id(), showtime.id(), List.of(standard.id()),
+			NOW.plusSeconds(40)))
+			.isInstanceOf(HoldRateLimitException.class);
+		// After the 15-minute window passes, holds are allowed again.
+		Booking afterWindow = guarded.book(unverified.id(), showtime.id(), List.of(standard.id()),
+			NOW.plus(Duration.ofMinutes(16)));
+		assertThat(afterWindow.status()).isEqualTo(BookingStatus.PENDING);
 	}
 
 	private Booking stored(BookingStatus status, Instant expiresAt) {

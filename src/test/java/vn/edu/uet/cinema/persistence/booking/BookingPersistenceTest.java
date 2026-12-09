@@ -294,8 +294,9 @@ class BookingPersistenceTest {
 	}
 
 	private UUID customer() {
-		return accounts.registerCustomer("booking-" + UUID.randomUUID() + "@example.com", "password123", "Customer")
-			.id();
+		var created = accounts.registerCustomer("booking-" + UUID.randomUUID() + "@example.com", "password123",
+			"Customer");
+		return accounts.verifyEmail(created.verificationToken()).id();
 	}
 
 	private Auditorium auditorium() {

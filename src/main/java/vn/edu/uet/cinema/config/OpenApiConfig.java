@@ -40,7 +40,9 @@ public class OpenApiConfig {
 	private static final Map<String, Set<String>> ERROR_RESPONSES = Map.ofEntries(
 		Map.entry("POST /api/auth/register", Set.of("400", "401", "409")),
 		Map.entry("POST /api/auth/login", Set.of("400", "401")),
+		Map.entry("POST /api/auth/verify-email", Set.of("400", "401", "404", "409")),
 		Map.entry("GET /api/me", Set.of("401", "404")),
+		Map.entry("POST /api/me/verification", Set.of("401", "404", "409")),
 		Map.entry("POST /api/cinemas", Set.of("400", "401", "403")),
 		Map.entry("GET /api/cinemas", Set.of("401")),
 		Map.entry("GET /api/cinemas/{id}", Set.of("400", "401", "404")),
@@ -61,7 +63,7 @@ public class OpenApiConfig {
 		Map.entry("GET /api/showtimes/{id}/seats", Set.of("400", "401", "404", "409")),
 		Map.entry("POST /api/showtimes/{id}/cancellation", Set.of("400", "401", "403", "404", "409")),
 		Map.entry("DELETE /api/showtimes/{id}", Set.of("400", "401", "403", "404", "409")),
-		Map.entry("POST /api/bookings", Set.of("400", "401", "403", "404", "409")),
+		Map.entry("POST /api/bookings", Set.of("400", "401", "403", "404", "409", "429")),
 		Map.entry("GET /api/bookings", Set.of("401", "403")),
 		Map.entry("GET /api/bookings/{id}", Set.of("400", "401", "403", "404")),
 		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "403", "404", "409")),
@@ -101,6 +103,7 @@ public class OpenApiConfig {
 		Map<String, Set<String>> nonblankFields = Map.of(
 			"RegisterRequest", Set.of("email", "fullName"),
 			"LoginRequest", Set.of("email", "password"),
+			"VerifyEmailRequest", Set.of("token"),
 			"CinemaRequest", Set.of("name", "address"),
 			"AuditoriumRequest", Set.of("name"),
 			"MovieRequest", Set.of("title", "description", "genre", "posterUrl"));
@@ -203,6 +206,9 @@ public class OpenApiConfig {
 					"Customer already has a Pending Booking 550e8400-e29b-41d4-a716-446655440000")),
 				Map.entry("bookingState", example("Booking cannot be paid", 409,
 					"Booking is EXPIRED, only a Pending Booking can be paid")))));
+		components.addResponses("TooManyRequests", problemResponse("Hold rate limit exceeded.",
+			Map.of("holdRateLimit", example("Too many seat hold attempts", 429,
+				"Too many seat hold attempts; please try again later"))));
 	}
 
 	private static ApiResponse problemResponse(String description, Map<String, Example> examples) {
@@ -241,6 +247,7 @@ public class OpenApiConfig {
 			case 403 -> "Forbidden";
 			case 404 -> "Not Found";
 			case 409 -> "Conflict";
+			case 429 -> "Too Many Requests";
 			default -> "Error";
 		});
 		value.put("status", status);
@@ -280,6 +287,7 @@ public class OpenApiConfig {
 						case "403" -> "Forbidden";
 						case "404" -> "NotFound";
 						case "409" -> "Conflict";
+						case "429" -> "TooManyRequests";
 						default -> throw new IllegalArgumentException("Unsupported documented status " + status);
 					};
 					operation.getResponses().putIfAbsent(status,

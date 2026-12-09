@@ -69,6 +69,23 @@ class AccountServiceTest {
 		assertThat(hasher.matchCalls).isEqualTo(1);
 	}
 
+	@Test
+	void customerStartsUnverifiedAndCanVerifyEmailWithToken() {
+		Account registered = service.registerCustomer("alice@example.com", "secret123", "Alice");
+		assertThat(registered.emailVerified()).isFalse();
+		assertThat(registered.verificationToken()).isNotBlank();
+
+		Account refreshed = service.requestVerification(registered.id());
+		assertThat(refreshed.verificationToken()).isNotBlank();
+
+		Account verified = service.verifyEmail(refreshed.verificationToken());
+		assertThat(verified.emailVerified()).isTrue();
+		assertThat(verified.verificationToken()).isNull();
+
+		assertThatThrownBy(() -> service.requestVerification(verified.id()))
+			.isInstanceOf(ConflictException.class);
+	}
+
 	private static class PrefixHasher implements PasswordHasher {
 
 		public String hash(String rawPassword) {

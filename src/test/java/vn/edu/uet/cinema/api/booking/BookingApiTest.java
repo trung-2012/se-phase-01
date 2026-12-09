@@ -267,7 +267,14 @@ class BookingApiTest {
 		String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		return JsonPath.read(body, "$.accessToken");
+		String token = JsonPath.read(body, "$.accessToken");
+		String verificationBody = mvc.perform(post("/api/me/verification").header("Authorization", "Bearer " + token))
+			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String verificationToken = JsonPath.read(verificationBody, "$.verificationToken");
+		mvc.perform(post("/api/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\":\"%s\"}".formatted(verificationToken)))
+			.andExpect(status().isOk());
+		return token;
 	}
 
 	private static String bookingJson(UUID showtimeId, UUID... seatIds) {

@@ -238,7 +238,8 @@ Base path: `/api`. Swagger UI and [`docs/openapi.json`](docs/openapi.json) have 
 |---|---|---|
 | **Auth** | `POST /auth/register` | Public |
 | | `POST /auth/login` | Public |
-| | `GET /me` | Authenticated |
+| | `POST /auth/verify-email` | Public |
+| | `GET /me`, `POST /me/verification` | Authenticated |
 | **Cinemas** | `GET /cinemas`, `GET /cinemas/{id}` | Public |
 | | `POST /cinemas`, `PUT /cinemas/{id}`, `DELETE /cinemas/{id}` | Admin |
 | **Auditoriums** | `GET /cinemas/{id}/auditoriums`, `GET /auditoriums/{id}` | Public |
@@ -309,7 +310,6 @@ Phase 1 deliberately stops short of these; phase 2 reruns the [load test](docs/l
 
 | Issue | Severity | Impact | Phase 2 direction |
 |---|---|---|---|
-| Seat hoarding | High | Many free accounts can together keep a Showtime's Seats held without paying | Rate-limit holds, verify email before booking |
 | Simulated payment | High | No gateway: payments can't fail and refunds move no money | Integrate a payment gateway; make charges and refunds idempotent |
 | Tokens can't be revoked | High | A leaked token works for its full hour; no logout | Short-lived access tokens plus revocable refresh tokens |
 | No rate limiting | High | Login can be brute-forced and endpoints flooded | Per-IP and per-account limits |
