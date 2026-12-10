@@ -224,19 +224,29 @@ class SeatContentionIntegrationTest {
 		return showtimes.create(movieId, hall.id(), Instant.now().plus(1, ChronoUnit.DAYS), 100_000).id();
 	}
 
-	private String registerAndLoginCustomer() throws Exception {
-		String email = "contention-" + UUID.randomUUID() + "@example.com";
-		mockMvc.perform(post("/api/auth/register")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"email\":\"%s\",\"password\":\"password123\",\"fullName\":\"Tester\"}".formatted(email)))
-			.andExpect(status().isCreated());
-		String body = mockMvc.perform(post("/api/auth/login")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
-			.andExpect(status().isOk())
-			.andReturn().getResponse().getContentAsString();
-		return JsonPath.read(body, "$.accessToken");
-	}
+    private String registerAndLoginCustomer() throws Exception {
+        String email = "contention-" + UUID.randomUUID() + "@example.com";
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"password123\",\"fullName\":\"Tester\"}".formatted(email)))
+                .andExpect(status().isCreated());
+        String body = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = JsonPath.read(body, "$.accessToken");
+        String verificationBody = mockMvc.perform(post("/api/me/verification")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String verificationToken = JsonPath.read(verificationBody, "$.verificationToken");
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"%s\"}".formatted(verificationToken)))
+                .andExpect(status().isOk());
+        return token;
+    }
 
 	private static String bookingJson(UUID showtimeId, UUID... seatIds) {
 		String seats = String.join(",", Arrays.stream(seatIds).map(id -> "\"" + id + "\"").toList());
