@@ -11,6 +11,9 @@ import vn.edu.uet.cinema.business.auditorium.AuditoriumRepository;
 import vn.edu.uet.cinema.business.auditorium.AuditoriumService;
 import vn.edu.uet.cinema.business.booking.BookingRepository;
 import vn.edu.uet.cinema.business.booking.BookingService;
+import vn.edu.uet.cinema.business.payment.PaymentGateway;
+import vn.edu.uet.cinema.business.payment.PaymentProcessor;
+import vn.edu.uet.cinema.business.payment.PaymentTransactionRepository;
 import vn.edu.uet.cinema.business.cinema.CinemaRepository;
 import vn.edu.uet.cinema.business.cinema.CinemaService;
 import vn.edu.uet.cinema.business.movie.MovieRepository;
@@ -51,8 +54,14 @@ class BusinessConfig {
 	}
 
 	@Bean
-	BookingService bookingService(ShowtimeService showtimes, BookingRepository bookings) {
-		return new BookingService(showtimes, bookings);
+	PaymentProcessor paymentProcessor(PaymentGateway gateway, PaymentTransactionRepository transactions) {
+		return new PaymentProcessor(gateway, transactions);
+	}
+
+	@Bean
+	BookingService bookingService(ShowtimeService showtimes, BookingRepository bookings,
+		PaymentProcessor paymentProcessor) {
+		return new BookingService(showtimes, bookings, paymentProcessor);
 	}
 
 	/** Admins are never self-registered: the one Admin comes from ADMIN_EMAIL / ADMIN_PASSWORD. */

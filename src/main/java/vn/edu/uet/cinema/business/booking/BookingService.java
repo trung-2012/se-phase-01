@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.payment.PaymentProcessor;
 import vn.edu.uet.cinema.business.showtime.PricedSeat;
 import vn.edu.uet.cinema.business.showtime.Showtime;
 import vn.edu.uet.cinema.business.showtime.ShowtimeService;
@@ -19,10 +20,16 @@ public class BookingService {
 
 	private final ShowtimeService showtimes;
 	private final BookingRepository bookings;
+	private final PaymentProcessor paymentProcessor;
 
 	public BookingService(ShowtimeService showtimes, BookingRepository bookings) {
+		this(showtimes, bookings, null);
+	}
+
+	public BookingService(ShowtimeService showtimes, BookingRepository bookings, PaymentProcessor paymentProcessor) {
 		this.showtimes = showtimes;
 		this.bookings = bookings;
+		this.paymentProcessor = paymentProcessor;
 	}
 
 	public Booking book(UUID customerId, UUID showtimeId, List<UUID> seatIds, Instant now) {
@@ -62,11 +69,20 @@ public class BookingService {
 			.orElseThrow(() -> new NotFoundException("Booking not found"));
 	}
 
-	/** Simulated payment: always succeeds, so only the Hold decides. Paying a Confirmed Booking returns it. */
+	/** Charges via the payment gateway (idempotently when an Idempotency-Key is supplied) and confirms a live Hold. */
 	public Booking pay(UUID customerId, UUID id, Instant now) {
+		return pay(customerId, id, null, null, now);
+	}
+
+	public Booking pay(UUID customerId, UUID id, String idempotencyKey, String paymentMethodToken, Instant now) {
 		Booking booking = get(customerId, id);
-		if (booking.statusAt(now) == BookingStatus.PENDING && bookings.confirm(id, now)) {
-			return booking.confirmed();
+		if (booking.statusAt(now) == BookingStatus.PENDING) {
+			if (paymentProcessor != null) {
+				paymentProcessor.charge(id, booking.totalPrice(), idempotencyKey, paymentMethodToken, now);
+			}
+			if (bookings.confirm(id, now)) {
+				return booking.confirmed();
+			}
 		}
 		// Not confirmed by us: it was already, or a concurrent payment just did, or the Hold has lapsed.
 		Booking current = get(customerId, id);

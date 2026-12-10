@@ -64,7 +64,7 @@ public class OpenApiConfig {
 		Map.entry("POST /api/bookings", Set.of("400", "401", "403", "404", "409")),
 		Map.entry("GET /api/bookings", Set.of("401", "403")),
 		Map.entry("GET /api/bookings/{id}", Set.of("400", "401", "403", "404")),
-		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "403", "404", "409")),
+		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "402", "403", "404", "409")),
 		Map.entry("DELETE /api/bookings/{id}", Set.of("400", "401", "403", "404", "409")));
 
 	@Bean
@@ -203,6 +203,8 @@ public class OpenApiConfig {
 					"Customer already has a Pending Booking 550e8400-e29b-41d4-a716-446655440000")),
 				Map.entry("bookingState", example("Booking cannot be paid", 409,
 					"Booking is EXPIRED, only a Pending Booking can be paid")))));
+		components.addResponses("PaymentRequired", problemResponse("Payment was declined by the gateway.",
+			Map.of("paymentDeclined", example("Card declined", 402, "Payment declined by gateway"))));
 	}
 
 	private static ApiResponse problemResponse(String description, Map<String, Example> examples) {
@@ -238,6 +240,7 @@ public class OpenApiConfig {
 		value.put("title", switch (status) {
 			case 400 -> "Bad Request";
 			case 401 -> "Unauthorized";
+			case 402 -> "Payment Required";
 			case 403 -> "Forbidden";
 			case 404 -> "Not Found";
 			case 409 -> "Conflict";
@@ -277,6 +280,7 @@ public class OpenApiConfig {
 					String response = switch (status) {
 						case "400" -> "BadRequest";
 						case "401" -> "Unauthorized";
+						case "402" -> "PaymentRequired";
 						case "403" -> "Forbidden";
 						case "404" -> "NotFound";
 						case "409" -> "Conflict";

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.uet.cinema.business.booking.BookedSeat;
@@ -69,15 +70,20 @@ class BookingController {
 	}
 
 	@PostMapping("/api/bookings/{id}/payment")
-	@Operation(summary = "Pay for my booking", description = "Simulates payment for a live Pending booking. An expired hold "
-		+ "returns 409; retrying payment for an already Confirmed booking returns it unchanged. Missing or another customer's "
-		+ "booking returns 404. Requires CUSTOMER.")
+	@Operation(summary = "Pay for my booking", description = "Charges the payment gateway (idempotently when "
+		+ "Idempotency-Key is supplied) and confirms a live Pending booking. A declined payment returns 402 and leaves the "
+		+ "hold Pending; an expired hold returns 409; retrying payment for an already Confirmed booking returns it unchanged. "
+		+ "Missing or another customer's booking returns 404. Requires CUSTOMER.")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	BookingResponse pay(@AuthenticationPrincipal Jwt jwt,
 		@Parameter(description = "Booking UUID owned by the authenticated customer.",
-			example = "550e8400-e29b-41d4-a716-446655440030") @PathVariable UUID id) {
+			example = "550e8400-e29b-41d4-a716-446655440030") @PathVariable UUID id,
+		@Parameter(description = "Optional idempotency key to prevent duplicate charges on retries.",
+			example = "pay-550e8400-1") @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+		@RequestBody(required = false) PaymentRequest request) {
 		Instant now = Instant.now();
-		return BookingResponse.from(bookings.pay(customerId(jwt), id, now), now);
+		String token = request == null ? null : request.paymentMethodToken();
+		return BookingResponse.from(bookings.pay(customerId(jwt), id, idempotencyKey, token, now), now);
 	}
 
 	@DeleteMapping("/api/bookings/{id}")
@@ -95,6 +101,11 @@ class BookingController {
 
 	private static UUID customerId(Jwt jwt) {
 		return UUID.fromString(jwt.getSubject());
+	}
+
+	record PaymentRequest(
+		@Schema(description = "Payment method token from the gateway (use 'tok_decline' to simulate a declined card).",
+			example = "tok_visa") String paymentMethodToken) {
 	}
 
 	record BookingRequest(@NotNull(message = "Showtime is required")
