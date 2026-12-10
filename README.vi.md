@@ -238,10 +238,6 @@ Base path: `/api`. Swagger UI và [`docs/openapi.json`](docs/openapi.json) có �
 |---|---|---|
 | **Auth** | `POST /auth/register` | Public |
 | | `POST /auth/login` | Public |
-| | `GET /me`, `PUT /me/password` | Đã đăng nhập |
-| **Admins** | `GET /admins`, `POST /admins` | Admin |
-| | `POST /admins/{id}/enable`, `POST /admins/{id}/disable` | Admin |
-| | `GET /audit-logs` | Admin |
 | | `POST /auth/verify-email` | Public |
 | | `GET /me`, `POST /me/verification` | Đã đăng nhập |
 | **Cinemas** | `GET /cinemas`, `GET /cinemas/{id}` | Public |
@@ -317,6 +313,7 @@ Phase 1 cố ý chưa làm những việc dưới đây; phase 2 sẽ chạy l�
 | Thanh toán giả lập | Cao | Chưa có cổng thanh toán: thanh toán không thể thất bại và hoàn tiền không chuyển tiền thật | Tích hợp cổng thanh toán; thu tiền và hoàn tiền phải idempotent |
 | Không thu hồi được token | Cao | Token bị lộ vẫn dùng được hết một giờ; không có logout | Access token thời hạn ngắn kèm refresh token thu hồi được |
 | Không có rate limit | Cao | Mật khẩu có thể bị brute-force và các endpoint có thể bị làm ngập | Giới hạn theo IP và theo tài khoản |
+| Chỉ có một Admin | Trung bình | Admin lấy từ biến môi trường; không có audit; đổi mật khẩu phải khởi động lại | Quản lý Admin và audit log |
 | Tranh chấp ghế chỉ do database xử lý | Trung bình | Khi có tranh chấp, service giữ được 200-400 it/s, và phần lớn thời gian database dành cho việc đọc ghế nào đã có người lấy | Đọc trạng thái ghế rẻ hơn, sau đó so sánh pessimistic locking, optimistic locking và hàng đợi đặt vé ([ADR 0004](docs/adr/0004-seat-contention-via-unique-constraint-and-lazy-holds.vi.md)) |
 | Sơ đồ ghế bị đọc lại ở mỗi request | Trung bình | Truy vấn tốn nhất của browse, dù sơ đồ ghế không bao giờ đổi | Cache sơ đồ ghế theo từng phòng chiếu |
 | Chỉ một instance | Trung bình | Không có failover hay horizontal scaling; CI publish image nhưng chưa có gì deploy nó | Nhiều instance đứng sau một load balancer |

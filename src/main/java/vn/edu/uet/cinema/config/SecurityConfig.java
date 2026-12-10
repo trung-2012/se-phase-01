@@ -55,7 +55,6 @@ public class SecurityConfig {
 					"/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
 				.requestMatchers(GET, CATALOGUE).permitAll()
 				.requestMatchers(CATALOGUE).hasRole("ADMIN")
-				.requestMatchers("/api/admins/**", "/api/audit-logs/**").hasRole("ADMIN")
 				.requestMatchers("/api/bookings/**").hasRole("CUSTOMER")
 				.requestMatchers("/actuator/metrics/**").hasRole("ADMIN")
 				.anyRequest().authenticated())

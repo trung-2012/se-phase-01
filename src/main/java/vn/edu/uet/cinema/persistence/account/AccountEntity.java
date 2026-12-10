@@ -21,7 +21,6 @@ class AccountEntity {
 	private String fullName;
 	@Enumerated(EnumType.STRING)
 	private Role role;
-	private boolean enabled;
 	private boolean emailVerified;
 	private String verificationToken;
 	private Instant verificationExpiresAt;
@@ -36,7 +35,6 @@ class AccountEntity {
 		entity.passwordHash = account.passwordHash();
 		entity.fullName = account.fullName();
 		entity.role = account.role();
-		entity.enabled = account.enabled();
 		entity.emailVerified = account.emailVerified();
 		entity.verificationToken = account.verificationToken();
 		entity.verificationExpiresAt = account.verificationExpiresAt();
@@ -44,7 +42,6 @@ class AccountEntity {
 	}
 
 	Account toAccount() {
-		return new Account(id, email, passwordHash, fullName, role, enabled);
 		return new Account(id, email, passwordHash, fullName, role, true, emailVerified, verificationToken,
 			verificationExpiresAt);
 	}
