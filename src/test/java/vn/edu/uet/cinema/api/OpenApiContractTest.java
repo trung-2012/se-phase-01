@@ -84,7 +84,7 @@ class OpenApiContractTest {
 		Map.entry("POST /api/bookings", Set.of("400", "401", "403", "404", "409", "429")),
 		Map.entry("GET /api/bookings", Set.of("401", "403")),
 		Map.entry("GET /api/bookings/{id}", Set.of("400", "401", "403", "404")),
-		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "403", "404", "409")),
+		Map.entry("POST /api/bookings/{id}/payment", Set.of("400", "401", "402", "403", "404", "409")),
 		Map.entry("DELETE /api/bookings/{id}", Set.of("400", "401", "403", "404", "409")));
 
 	@Autowired

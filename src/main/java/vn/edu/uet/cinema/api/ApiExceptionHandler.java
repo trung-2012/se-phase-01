@@ -38,6 +38,7 @@ import vn.edu.uet.cinema.business.auditorium.InvalidSeatLayoutException;
 import vn.edu.uet.cinema.business.booking.HoldRateLimitException;
 import vn.edu.uet.cinema.business.booking.InvalidBookingException;
 import vn.edu.uet.cinema.business.booking.SeatsTakenException;
+import vn.edu.uet.cinema.business.payment.PaymentFailedException;
 import vn.edu.uet.cinema.business.showtime.InvalidShowtimeException;
 
 /**
@@ -247,5 +248,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail holdRateLimit(HoldRateLimitException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail paymentFailed(PaymentFailedException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.PAYMENT_REQUIRED, e.getMessage());
 	}
 }

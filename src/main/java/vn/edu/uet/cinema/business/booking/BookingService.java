@@ -10,6 +10,7 @@ import vn.edu.uet.cinema.business.ConflictException;
 import vn.edu.uet.cinema.business.NotFoundException;
 import vn.edu.uet.cinema.business.account.Account;
 import vn.edu.uet.cinema.business.account.AccountRepository;
+import vn.edu.uet.cinema.business.payment.PaymentProcessor;
 import vn.edu.uet.cinema.business.showtime.PricedSeat;
 import vn.edu.uet.cinema.business.showtime.Showtime;
 import vn.edu.uet.cinema.business.showtime.ShowtimeService;
@@ -23,20 +24,34 @@ public class BookingService {
 
 	private final ShowtimeService showtimes;
 	private final BookingRepository bookings;
+	private final PaymentProcessor paymentProcessor;
 	private final AccountRepository accounts;
 	private final HoldRateLimiter holdRateLimiter;
 
-	public BookingService(ShowtimeService showtimes, BookingRepository bookings) {
-		this(showtimes, bookings, null, HoldRateLimiter.unlimited());
-	}
+    public BookingService(ShowtimeService showtimes, BookingRepository bookings) {
+        this(showtimes, bookings, null);
+    }
 
-	public BookingService(ShowtimeService showtimes, BookingRepository bookings, AccountRepository accounts,
-		HoldRateLimiter holdRateLimiter) {
-		this.showtimes = showtimes;
-		this.bookings = bookings;
-		this.accounts = accounts;
-		this.holdRateLimiter = holdRateLimiter;
-	}
+    /** Constructor cũ: có paymentProcessor, không accounts, không rate limit. */
+    public BookingService(ShowtimeService showtimes, BookingRepository bookings, PaymentProcessor paymentProcessor) {
+        this(showtimes, bookings, null, HoldRateLimiter.unlimited(), paymentProcessor);
+    }
+
+    /** Constructor không paymentProcessor (dùng cho test không cần payment). */
+    public BookingService(ShowtimeService showtimes, BookingRepository bookings, AccountRepository accounts,
+                          HoldRateLimiter holdRateLimiter) {
+        this(showtimes, bookings, accounts, holdRateLimiter, null);
+    }
+
+    /** Constructor đầy đủ. */
+    public BookingService(ShowtimeService showtimes, BookingRepository bookings, AccountRepository accounts,
+                          HoldRateLimiter holdRateLimiter, PaymentProcessor paymentProcessor) {
+        this.showtimes = showtimes;
+        this.bookings = bookings;
+        this.accounts = accounts;
+        this.holdRateLimiter = holdRateLimiter;
+        this.paymentProcessor = paymentProcessor;
+    }
 
 	public Booking book(UUID customerId, UUID showtimeId, List<UUID> seatIds, Instant now) {
 		if (accounts != null) {
@@ -89,9 +104,18 @@ public class BookingService {
 
 	/** Simulated payment: always succeeds, so only the Hold decides. Paying a Confirmed Booking returns it. */
 	public Booking pay(UUID customerId, UUID id, Instant now) {
+		return pay(customerId, id, null, null, now);
+	}
+
+	public Booking pay(UUID customerId, UUID id, String idempotencyKey, String paymentMethodToken, Instant now) {
 		Booking booking = get(customerId, id);
-		if (booking.statusAt(now) == BookingStatus.PENDING && bookings.confirm(id, now)) {
-			return booking.confirmed();
+		if (booking.statusAt(now) == BookingStatus.PENDING) {
+			if (paymentProcessor != null) {
+				paymentProcessor.charge(id, booking.totalPrice(), idempotencyKey, paymentMethodToken, now);
+			}
+			if (bookings.confirm(id, now)) {
+				return booking.confirmed();
+			}
 		}
 		// Not confirmed by us: it was already, or a concurrent payment just did, or the Hold has lapsed.
 		Booking current = get(customerId, id);
