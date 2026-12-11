@@ -3,13 +3,21 @@ package vn.edu.uet.cinema.business.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vn.edu.uet.cinema.business.ConflictException;
+import vn.edu.uet.cinema.business.NotFoundException;
+import vn.edu.uet.cinema.business.audit.AuditEvent;
+import vn.edu.uet.cinema.business.audit.AuditService;
+import vn.edu.uet.cinema.business.audit.InMemoryAuditLogs;
 
 class AccountServiceTest {
 
 	private final InMemoryAccounts accounts = new InMemoryAccounts();
-	private final AccountService service = new AccountService(accounts, new PrefixHasher());
+	private final InMemoryAuditLogs auditLogs = new InMemoryAuditLogs();
+	private final AuditService audit = new AuditService(auditLogs);
+	private final AccountService service = new AccountService(accounts, new PrefixHasher(), audit);
 
 	@Test
 	void registersCustomerWithNormalizedEmailAndHashedPassword() {
@@ -70,6 +78,71 @@ class AccountServiceTest {
 	}
 
 	@Test
+	void createsListsDisablesEnablesAdminsAndRecordsAuditTrail() {
+		service.ensureAdmin("root@cinema.local", "root-pass");
+		Account root = service.authenticate("root@cinema.local", "root-pass");
+
+		Account ops = service.createAdmin(root.id(), " Ops@Cinema.local ", "ops-pass1", " Ops Admin ");
+		assertThat(ops.role()).isEqualTo(Role.ADMIN);
+		assertThat(ops.enabled()).isTrue();
+		assertThat(ops.email()).isEqualTo("ops@cinema.local");
+		assertThat(service.listAdmins()).extracting(Account::email)
+			.containsExactly("ops@cinema.local", "root@cinema.local");
+
+		Account disabled = service.setAdminEnabled(root.id(), ops.id(), false);
+		assertThat(disabled.enabled()).isFalse();
+		assertThatThrownBy(() -> service.authenticate("ops@cinema.local", "ops-pass1"))
+			.isInstanceOf(InvalidCredentialsException.class);
+
+		Account reenabled = service.setAdminEnabled(root.id(), ops.id(), true);
+		assertThat(reenabled.enabled()).isTrue();
+		assertThat(service.authenticate("ops@cinema.local", "ops-pass1").id()).isEqualTo(ops.id());
+
+		List<AuditEvent> events = audit.listRecent(10);
+		assertThat(events).extracting(AuditEvent::action)
+			.containsExactly("ADMIN_ENABLED", "ADMIN_DISABLED", "ADMIN_CREATED", "ADMIN_BOOTSTRAPPED");
+	}
+
+	@Test
+	void preventsDisablingSelfOrLastActiveAdmin() {
+		service.ensureAdmin("root@cinema.local", "root-pass");
+		Account root = service.authenticate("root@cinema.local", "root-pass");
+
+		assertThatThrownBy(() -> service.setAdminEnabled(root.id(), root.id(), false))
+			.isInstanceOf(ConflictException.class);
+
+		UUID otherAdminId = UUID.randomUUID();
+		assertThatThrownBy(() -> service.setAdminEnabled(otherAdminId, root.id(), false))
+			.isInstanceOf(ConflictException.class);
+
+		Account customer = service.registerCustomer("cust@example.com", "secret123", "Cust");
+		assertThatThrownBy(() -> service.setAdminEnabled(root.id(), customer.id(), false))
+			.isInstanceOf(NotFoundException.class);
+	}
+
+	@Test
+	void rotatesAdminPasswordAtRuntimeWithoutRestartAndAllowsBlankBootstrapWhenActiveAdminExists() {
+		service.bootstrapAdmin("root@cinema.local", "initial-pass");
+		Account root = service.authenticate("root@cinema.local", "initial-pass");
+
+		assertThatThrownBy(() -> service.changePassword(root.id(), "wrong-pass", "new-pass-123"))
+			.isInstanceOf(InvalidCredentialsException.class);
+
+		service.changePassword(root.id(), "initial-pass", "new-pass-123");
+		assertThatThrownBy(() -> service.authenticate("root@cinema.local", "initial-pass"))
+			.isInstanceOf(InvalidCredentialsException.class);
+		assertThat(service.authenticate("root@cinema.local", "new-pass-123").id()).isEqualTo(root.id());
+
+		// Restarting with blank ADMIN_PASSWORD succeeds because an active admin already exists.
+		service.bootstrapAdmin("root@cinema.local", "");
+		assertThat(audit.listRecent(10)).extracting(AuditEvent::action)
+			.contains("ADMIN_PASSWORD_CHANGED");
+	}
+
+	@Test
+	void blankBootstrapFailsWhenNoActiveAdminExists() {
+		assertThatThrownBy(() -> service.bootstrapAdmin("root@cinema.local", ""))
+			.isInstanceOf(IllegalStateException.class);
 	void customerStartsUnverifiedAndCanVerifyEmailWithToken() {
 		Account registered = service.registerCustomer("alice@example.com", "secret123", "Alice");
 		assertThat(registered.emailVerified()).isFalse();

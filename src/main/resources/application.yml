@@ -21,7 +21,7 @@ spring:
 app:
   admin:
     email: ${ADMIN_EMAIL:admin@cinema.local}
-    password: ${ADMIN_PASSWORD}
+    password: ${ADMIN_PASSWORD:}
   jwt:
     secret: ${JWT_SECRET}
 
