@@ -49,6 +49,11 @@ public class SeatContentionConfig implements BeanPostProcessor {
 			this.seatLockManagerProvider = seatLockManagerProvider;
 		}
 
+        @Override
+        public Booking pay(UUID customerId, UUID id, String idempotencyKey, String paymentMethodToken, Instant now) {
+            return delegate.pay(customerId, id, idempotencyKey, paymentMethodToken, now);
+        }
+
 		@Override
 		public Booking book(UUID customerId, UUID showtimeId, List<UUID> seatIds, Instant now) {
 			if (seatIds == null || seatIds.isEmpty() || seatIds.size() > MAX_SEATS

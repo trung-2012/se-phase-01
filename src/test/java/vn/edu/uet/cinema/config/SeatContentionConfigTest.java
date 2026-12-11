@@ -67,12 +67,14 @@ class SeatContentionConfigTest {
 		wrapped.list(customerId);
 		wrapped.get(customerId, bookingId);
 		wrapped.pay(customerId, bookingId, now);
-		wrapped.abandon(customerId, bookingId);
+        wrapped.pay(customerId, bookingId, "key-1", "tok_visa", now);
+        wrapped.abandon(customerId, bookingId);
 
 		verify(delegate).list(customerId);
 		verify(delegate).get(customerId, bookingId);
 		verify(delegate).pay(customerId, bookingId, now);
-		verify(delegate).abandon(customerId, bookingId);
+        verify(delegate).pay(customerId, bookingId, "key-1", "tok_visa", now);
+        verify(delegate).abandon(customerId, bookingId);
 	}
 
 	@Test
