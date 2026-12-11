@@ -89,6 +89,7 @@ public class RedisSeatLockManager implements SeatLockManager {
 					acquiredKeys.add(key);
 				} else {
 					contendedSeats.add(seatId);
+                    break;
 				}
 			}
 		} catch (DataAccessException ex) {

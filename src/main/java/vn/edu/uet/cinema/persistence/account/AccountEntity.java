@@ -44,8 +44,7 @@ class AccountEntity {
 	}
 
 	Account toAccount() {
-		return new Account(id, email, passwordHash, fullName, role, enabled);
-		return new Account(id, email, passwordHash, fullName, role, true, emailVerified, verificationToken,
+		return new Account(id, email, passwordHash, fullName, role, enabled, emailVerified, verificationToken,
 			verificationExpiresAt);
 	}
 }

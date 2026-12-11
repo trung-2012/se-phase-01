@@ -133,12 +133,9 @@ class OpenApiContractTest {
 		Map<String, Object> validationProblem = map(schemas.get("ValidationProblem"));
 		Map<String, Object> properties = map(validationProblem.get("properties"));
 
-		assertThat(ERROR_MATRIX).hasSize(34);
-		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
-			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(34);
-		assertThat(ERROR_MATRIX).hasSize(30);
-		assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
-			.filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(30);
+        assertThat(ERROR_MATRIX).hasSize(36);
+        assertThat(paths.values().stream().map(OpenApiContractTest::map).mapToInt(path -> (int) path.keySet().stream()
+                .filter(Set.of("get", "post", "put", "delete")::contains).count()).sum()).isEqualTo(36);
 		assertThat(api.get("security")).isNull();
 		assertThat(properties).containsKeys("type", "title", "status", "detail", "instance", "errors", "seatIds");
 		assertThat(new HashSet<>((List<?>) validationProblem.get("required")))
@@ -195,11 +192,9 @@ class OpenApiContractTest {
 				secured++;
 			}
 		}
-		assertThat(secured).isEqualTo(23);
+		assertThat(secured).isEqualTo(24);
 		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Admins", "Cinemas", "Auditoriums", "Movies",
 			"Showtimes", "Bookings");
-		assertThat(secured).isEqualTo(18);
-		assertThat(tags).containsExactlyInAnyOrder("Accounts", "Cinemas", "Auditoriums", "Movies", "Showtimes", "Bookings");
 		assertSecurityProblemExamples(responses);
 
 		assertRequestExamples(schemas, "RegisterRequest", "email", "password", "fullName");

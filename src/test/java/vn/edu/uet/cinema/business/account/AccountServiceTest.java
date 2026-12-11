@@ -141,8 +141,10 @@ class AccountServiceTest {
 
 	@Test
 	void blankBootstrapFailsWhenNoActiveAdminExists() {
-		assertThatThrownBy(() -> service.bootstrapAdmin("root@cinema.local", ""))
-			.isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.bootstrapAdmin("root@cinema.local", ""))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
 	void customerStartsUnverifiedAndCanVerifyEmailWithToken() {
 		Account registered = service.registerCustomer("alice@example.com", "secret123", "Alice");
 		assertThat(registered.emailVerified()).isFalse();

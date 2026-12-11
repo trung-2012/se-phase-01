@@ -37,8 +37,9 @@ public class AccountService {
 		if (accounts.existsByEmail(normalizedEmail)) {
 			throw new EmailTakenException();
 		}
-		return accounts.save(new Account(UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password),
-			fullName.strip(), Role.CUSTOMER, true));
+        return accounts.save(new Account(UUID.randomUUID(), normalizedEmail, passwordHasher.hash(password),
+                fullName.strip(), Role.CUSTOMER, true, false, UUID.randomUUID().toString(),
+                Instant.now().plus(VERIFICATION_TTL)));
 	}
 
 	/**
@@ -53,8 +54,6 @@ public class AccountService {
 			return;
 		}
 		ensureAdmin(email, password);
-			fullName.strip(), Role.CUSTOMER, true, false, UUID.randomUUID().toString(),
-			Instant.now().plus(VERIFICATION_TTL)));
 	}
 
 	public Account requestVerification(UUID accountId) {

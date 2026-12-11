@@ -75,7 +75,8 @@ class AccountController {
 		+ "without restarting the service. Returns 401 if the current password does not match.")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	void changePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChangePasswordRequest request) {
-		accounts.changePassword(UUID.fromString(jwt.getSubject()), request.currentPassword(), request.newPassword());
+        accounts.changePassword(UUID.fromString(jwt.getSubject()), request.currentPassword(), request.newPassword());
+    }
 	@PostMapping("/api/me/verification")
 	@Operation(summary = "Request email verification token", description = "Generates a fresh email verification token for "
 		+ "the authenticated unverified account. Returns 409 if the email is already verified.")
