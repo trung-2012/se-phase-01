@@ -334,7 +334,9 @@ Docker must be running, because the integration tests start real PostgreSQL and 
 
 ## Performance
 
-The Phase 1 capacity baseline uses [k6](https://k6.io/) v2.3.0 on two independent public Kaggle CPU notebooks. The service, PostgreSQL and k6 share each notebook, with k6 pinned to one CPU and the service plus PostgreSQL on CPUs 1-3. [`docs/loadtest-baseline.md`](docs/loadtest-baseline.md) records the source snapshot, stepped results, telemetry and comparison. Rates are in it/s, completed workflows per second; browse and book make two HTTP requests per workflow.
+### Phase 1 Kaggle baseline
+
+The Phase 1 capacity baseline uses [k6](https://k6.io/) v2.3.0 on two independent public Kaggle CPU notebooks (single service instance + PostgreSQL). The service, PostgreSQL and k6 share each notebook, with k6 pinned to one CPU and the service plus PostgreSQL on CPUs 1-3. [`docs/loadtest-baseline.md`](docs/loadtest-baseline.md) records the source snapshot, stepped results, telemetry and comparison. Rates are in it/s, completed workflows per second; browse and book make two HTTP requests per workflow.
 
 ![Capacity baseline summary](docs/loadtest/summary.png)
 
@@ -347,6 +349,20 @@ The Phase 1 capacity baseline uses [k6](https://k6.io/) v2.3.0 on two independen
 | race | 200 / 300 | PostgreSQL and app contention on the seat-status query |
 
 These are the highest configured steps that held under the baseline rules. They are not a measure of the service's maximum capacity. All 21 contention and race steps passed SQL verification: no Seat was booked twice, and the `201` and `409` counts add up. Under contention, the query that reads a Showtime's taken Seats (`booking` joined with `booked_seat`) used 51-149 s of database time per step, which makes it the first target for phase 2.
+
+### Local Phase 2 multi-instance run
+
+Measured on the current `main` branch (`nginx` + 2 replicas `app`/`app-2` + PostgreSQL 17 + Redis 7 in Docker Desktop on a local Windows host: Intel Core i7-1255U, 16 GB RAM, k6 v2.3.0, 20 s steps, `RATE_LIMIT_ENABLED=false` so localhost isn't throttled by the 60 req/min IP limit, and seeded accounts updated to `email_verified = true`). The same ADR 0007 pass/break rules apply (`p95 <= 200 ms`, unexpected failure rate `<= 1%`, checks `>= 99%`, `0` dropped iterations, achieved rate `>= 95%` of target).
+
+| Scenario | Highest held (it/s) | Latency at highest held (p50 / p95 / p99) | Observation at next step |
+|---|---:|---|---|
+| account | 800 | 6.0 / 35.2 / 96.2 ms | At 1,200 it/s: p95 stayed 42.8 ms (1,197.1 it/s achieved) but dropped 49 iterations; saturated at 1,600 it/s (p95 564.5 ms) |
+| browse | 400 *(800 req/s)* | 8.8 / 38.9 / 101.0 ms | Caffeine layout cache kept p95 at 38.9 ms at 400 it/s; saturated around 404–492 it/s on the 600–800 it/s steps |
+| contention | 400 | 5.5 / 32.7 / 176.1 ms | SQL check passed (`0` duplicate seats). At 800 it/s: p95 stayed 34.2 ms (786.2 it/s, 0 dropped), failing only on 1.15% Docker Desktop port-forwarder connection refusals on `127.0.0.1:8088` |
+| book | N/A *(blocked at 50)* | — | Hit HTTP `429` (`Too many seat hold attempts`): Phase 2 seat-hoarding protection limits each customer to 3 holds / 15 min, while the Phase 1 `book.js` script reuses the same VUs/customers repeatedly |
+| race | N/A *(blocked at 50)* | — | Same as `book`: repeated wins by the same VU/customer trigger HTTP `429` from `HoldRateLimiter` |
+
+Because this run shares a local Windows Docker Desktop host (including its loopback port forwarder), absolute caps are not directly comparable to the Kaggle Linux baseline; however, `contention` latency dropped sharply (p95 `32.7–34.2 ms` up to 800 it/s) thanks to Redis seat locking and two app replicas, and `browse` sustained 400 it/s (`800 req/s`) at `38.9 ms` p95 with Caffeine caching. Also note that `loadtest/seed.sql` and `book.js`/`race.js` were authored for Phase 1 and need updating to support `V11` (`email_verified = true` and larger distinct-customer rotation for `HoldRateLimiter`).
 
 Additional Phase 2 targeted benchmark reports are recorded in [`docs/seat-layout-cache-report.md`](docs/seat-layout-cache-report.md), [`docs/movie-pagination-report-en.md`](docs/movie-pagination-report-en.md) and [`docs/rate-limiting-report-en.md`](docs/rate-limiting-report-en.md). [`loadtest/`](loadtest/README.md) has the scenarios, seed data and reproduction steps.
 

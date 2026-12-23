@@ -334,7 +334,9 @@ Docker phải đang chạy, vì integration test khởi động container Postgr
 
 ## Hiệu năng
 
-Capacity baseline của Phase 1 dùng [k6](https://k6.io/) v2.3.0 trên hai Kaggle CPU notebook công khai, chạy độc lập với nhau. Trong mỗi notebook, service, PostgreSQL và k6 dùng chung máy: k6 được ghim vào một CPU, service và PostgreSQL chạy trên CPU 1-3. [`docs/loadtest-baseline.vi.md`](docs/loadtest-baseline.vi.md) ghi lại snapshot mã nguồn, kết quả từng step, telemetry và phần so sánh. Tốc độ tính bằng it/s, tức số workflow hoàn tất mỗi giây; browse và book gửi hai HTTP request cho mỗi workflow.
+### Baseline Phase 1 trên Kaggle
+
+Capacity baseline của Phase 1 dùng [k6](https://k6.io/) v2.3.0 trên hai Kaggle CPU notebook công khai, chạy độc lập với nhau (1 instance service + PostgreSQL). Trong mỗi notebook, service, PostgreSQL và k6 dùng chung máy: k6 được ghim vào một CPU, service và PostgreSQL chạy trên CPU 1-3. [`docs/loadtest-baseline.vi.md`](docs/loadtest-baseline.vi.md) ghi lại snapshot mã nguồn, kết quả từng step, telemetry và phần so sánh. Tốc độ tính bằng it/s, tức số workflow hoàn tất mỗi giây; browse và book gửi hai HTTP request cho mỗi workflow.
 
 ![Capacity baseline summary](docs/loadtest/summary.png)
 
@@ -347,6 +349,20 @@ Capacity baseline của Phase 1 dùng [k6](https://k6.io/) v2.3.0 trên hai Kagg
 | race | 200 / 300 | Tranh chấp ở PostgreSQL và ứng dụng quanh truy vấn trạng thái ghế |
 
 Đây là các step cao nhất trong cấu hình còn giữ được theo quy tắc của baseline, không phải năng lực tối đa của service. Cả 21 step contention và race đều qua kiểm tra SQL: không ghế nào bị đặt hai lần, và số `201` với `409` khớp nhau. Khi có tranh chấp, truy vấn đọc các ghế đã có người lấy của một suất chiếu (`booking` join với `booked_seat`) chiếm 51-149 s thời gian database mỗi step, nên đây là mục tiêu tối ưu đầu tiên của phase 2.
+
+### Kết quả đo thực tế Phase 2 (local multi-instance)
+
+Đo trên nhánh `main` hiện tại (`nginx` + 2 replica `app`/`app-2` + PostgreSQL 17 + Redis 7 trên Docker Desktop Windows: Intel Core i7-1255U, 16 GB RAM, k6 v2.3.0, mỗi step 20 giây, đặt `RATE_LIMIT_ENABLED=false` để không bị chặn 60 req/phút trên IP localhost, và cập nhật `email_verified = true` cho các tài khoản seed). Áp dụng đúng tiêu chí đạt/vỡ của ADR 0007 (`p95 <= 200 ms`, tỷ lệ lỗi ngoài dự kiến `<= 1%`, checks `>= 99%`, `0` dropped iterations, throughput đạt `>= 95%` mục tiêu).
+
+| Scenario | Step cao nhất giữ được (it/s) | Độ trễ tại step cao nhất (p50 / p95 / p99) | Quan sát ở step tiếp theo |
+|---|---:|---|---|
+| account | 800 | 6.0 / 35.2 / 96.2 ms | Ở 1,200 it/s: p95 chỉ 42.8 ms (đạt 1,197.1 it/s) nhưng rơi 49 iterations; bão hòa ở 1,600 it/s (p95 564.5 ms) |
+| browse | 400 *(800 req/s)* | 8.8 / 38.9 / 101.0 ms | Cache sơ đồ ghế Caffeine giữ p95 chỉ 38.9 ms tại 400 it/s; bão hòa quanh 404–492 it/s ở step 600–800 it/s |
+| contention | 400 | 5.5 / 32.7 / 176.1 ms | Kiểm tra SQL đạt (`0` ghế đặt trùng). Ở 800 it/s: p95 vẫn chỉ 34.2 ms (đạt 786.2 it/s, 0 dropped), chỉ vỡ do 1.15% lỗi từ chối kết nối từ lớp port-forwarder Docker Desktop Windows trên `127.0.0.1:8088` |
+| book | Không đo được *(chặn ở 50)* | — | Trả HTTP `429` (`Too many seat hold attempts`): cơ chế chống ôm ghế mới ở Phase 2 giới hạn mỗi khách tối đa 3 lần giữ ghế / 15 phút, trong khi script `book.js` của Phase 1 tái sử dụng cùng một VU/khách hàng liên tục |
+| race | Không đo được *(chặn ở 50)* | — | Tương tự `book`: cùng một VU/khách hàng thắng nhiều lần sẽ chạm ngưỡng `429` của `HoldRateLimiter` |
+
+Do bài đo chạy trên máy laptop Windows dùng Docker Desktop (kèm lớp port-forwarder loopback), mức trần tuyệt đối không tương đương trực tiếp với môi trường Linux của Kaggle; tuy vậy độ trễ `contention` rất thấp (`p95` chỉ `32.7–34.2 ms` ngay cả ở 800 it/s) nhờ Redis seat lock + 2 replica, và `browse` giữ vững 400 it/s (`800 req/s`) với `p95 = 38.9 ms` nhờ Caffeine cache. Ngoài ra, `loadtest/seed.sql` cùng `book.js`/`race.js` được viết cho Phase 1 nên cần cập nhật để tương thích với `V11` (`email_verified = true` và xoay vòng nhiều tài khoản khách hàng hơn cho `HoldRateLimiter`).
 
 Các báo cáo benchmark bổ sung ở Phase 2 nằm tại [`docs/seat-layout-cache-report.md`](docs/seat-layout-cache-report.md), [`docs/movie-pagination-report.md`](docs/movie-pagination-report.md) và [`docs/rate-limiting-report.md`](docs/rate-limiting-report.md). [`loadtest/`](loadtest/README.vi.md) có các scenario, dữ liệu seed và cách chạy lại.
 
