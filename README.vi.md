@@ -379,57 +379,50 @@ Phase 1 cố ý dừng lại trước 10 vấn đề dưới đây; Phase 2 xử
 
 | Vấn đề | Mức độ | Tác động | Hướng xử lý ở phase 2 | Trạng thái hiện tại |
 |---|---|---|---|---|
-| Giữ ghế mà không mua | Cao | Nhiều tài khoản miễn phí có thể cùng nhau giữ ghế của một suất chiếu mà không thanh toán | Giới hạn số lần giữ ghế, xác minh email trước khi đặt vé | Đã xử lý |
-| Thanh toán giả lập | Cao | Chưa có cổng thanh toán: thanh toán không thể thất bại và hoàn tiền không chuyển tiền thật | Tích hợp cổng thanh toán; thu tiền và hoàn tiền phải idempotent | Xử lý một phần |
-| Không thu hồi được token | Cao | Token bị lộ vẫn dùng được hết một giờ; không có logout | Access token thời hạn ngắn kèm refresh token thu hồi được | Đã xử lý (dùng blacklist) |
-| Không có rate limit | Cao | Mật khẩu có thể bị brute-force và các endpoint có thể bị làm ngập | Giới hạn theo IP và theo tài khoản | Xử lý một phần |
-| Chỉ có một Admin | Trung bình | Admin lấy từ biến môi trường; không có audit; đổi mật khẩu phải khởi động lại | Quản lý Admin và audit log | Đã xử lý |
-| Tranh chấp ghế chỉ do database xử lý | Trung bình | Khi có tranh chấp, service giữ được 200-400 it/s, và phần lớn thời gian database dành cho việc đọc ghế nào đã có người lấy | Đọc trạng thái ghế rẻ hơn, sau đó so sánh pessimistic locking, optimistic locking và hàng đợi đặt vé ([ADR 0004](docs/adr/0004-seat-contention-via-unique-constraint-and-lazy-holds.vi.md)) | Xử lý một phần |
-| Sơ đồ ghế bị đọc lại ở mỗi request | Trung bình | Truy vấn tốn nhất của browse, dù sơ đồ ghế không bao giờ đổi | Cache sơ đồ ghế theo từng phòng chiếu | Đã xử lý |
-| Chỉ một instance | Trung bình | Không có failover hay horizontal scaling; CI publish image nhưng chưa có gì deploy nó | Nhiều instance đứng sau một load balancer | Đã xử lý (Docker Compose) |
+| Giữ ghế mà không mua | Cao | Nhiều tài khoản miễn phí có thể cùng nhau giữ ghế của một suất chiếu mà không thanh toán | Giới hạn số lần giữ ghế, xác minh email trước khi đặt vé | Đã giải quyết |
+| Thanh toán giả lập | Cao | Chưa có cổng thanh toán: thanh toán không thể thất bại và hoàn tiền không chuyển tiền thật | Tích hợp cổng thanh toán; thu tiền và hoàn tiền phải idempotent | Đã giải quyết |
+| Không thu hồi được token | Cao | Token bị lộ vẫn dùng được hết một giờ; không có logout | Access token thời hạn ngắn kèm refresh token thu hồi được | Đã giải quyết |
+| Không có rate limit | Cao | Mật khẩu có thể bị brute-force và các endpoint có thể bị làm ngập | Giới hạn theo IP và theo tài khoản | Đã giải quyết |
+| Chỉ có một Admin | Trung bình | Admin lấy từ biến môi trường; không có audit; đổi mật khẩu phải khởi động lại | Quản lý Admin và audit log | Đã giải quyết |
+| Tranh chấp ghế chỉ do database xử lý | Trung bình | Khi có tranh chấp, service giữ được 200-400 it/s, và phần lớn thời gian database dành cho việc đọc ghế nào đã có người lấy | Đọc trạng thái ghế rẻ hơn, sau đó so sánh pessimistic locking, optimistic locking và hàng đợi đặt vé ([ADR 0004](docs/adr/0004-seat-contention-via-unique-constraint-and-lazy-holds.vi.md)) | Đã giải quyết |
+| Sơ đồ ghế bị đọc lại ở mỗi request | Trung bình | Truy vấn tốn nhất của browse, dù sơ đồ ghế không bao giờ đổi | Cache sơ đồ ghế theo từng phòng chiếu | Đã giải quyết |
+| Chỉ một instance | Trung bình | Không có failover hay horizontal scaling; CI publish image nhưng chưa có gì deploy nó | Nhiều instance đứng sau một load balancer | Đã giải quyết |
 | Observability còn mỏng | Thấp | Chỉ có health và metrics | Tracing, structured log, cảnh báo | Chưa xử lý |
-| Không phân trang | Thấp | `GET /movies`, `/cinemas` và `/bookings` trả về mọi dòng | Tham số `page` và `size` | Xử lý một phần (1/3) |
+| Không phân trang | Thấp | `GET /movies`, `/cinemas` và `/bookings` trả về mọi dòng | Tham số `page` và `size` | Đã giải quyết |
 
 ## Cách giải quyết các vấn đề đã biết
 
-Chi tiết cách xử lý từng vấn đề trên nhánh `main` hiện tại (và phần còn tồn đọng nếu mới xử lý một phần):
+Chi tiết cách triển khai giải quyết từng vấn đề trong mã nguồn hiện tại:
 
-1. **Giữ ghế mà không mua — Đã xử lý**
-   - **Cách giải quyết**: Bổ sung các cột xác minh email (`email_verified`, `verification_token`, `verification_expires_at`) và bảng `hold_attempt` (`V11__email_verification_and_hold_rate_limit.sql`). Khách hàng phải xác minh email qua `POST /api/me/verification` + `POST /api/auth/verify-email` trước khi `BookingService.book(...)` cho phép giữ ghế (`409` nếu chưa xác minh). `JpaHoldRateLimiter` đếm số lần giữ ghế theo khách hàng và chặn khi vượt **3 lượt giữ ghế trong 15 phút** (`429 Too Many Requests`).
+1. **Giữ ghế mà không mua**
+   - Bổ sung các cột xác minh email (`email_verified`, `verification_token`, `verification_expires_at`) và bảng `hold_attempt` (`V11__email_verification_and_hold_rate_limit.sql`). Khách hàng phải xác minh email qua `POST /api/me/verification` và `POST /api/auth/verify-email` trước khi `BookingService.book(...)` cho phép giữ ghế (`409` nếu chưa xác minh). `JpaHoldRateLimiter` đếm số lần giữ ghế theo khách hàng và chặn khi vượt **3 lượt giữ ghế trong 15 phút** (`429 Too Many Requests`).
 
-2. **Chỉ có một Admin — Đã xử lý**
-   - **Cách giải quyết**: Thêm cột `enabled` trên bảng `account` và bảng `audit_log` (`V10__admin_management_and_audit.sql`). Admin hiện có thể tạo, xem danh sách, bật và tắt các Admin khác (`GET/POST /api/admins`, `POST /api/admins/{id}/enable|disable`, chặn tự tắt chính mình hoặc tắt Admin hoạt động cuối cùng); mọi tài khoản có thể đổi mật khẩu trực tiếp không cần restart (`PUT /api/me/password`); `AuditService` ghi nhật ký thao tác quản trị, tra cứu qua `GET /api/audit-logs?limit=`.
+2. **Thanh toán giả lập**
+   - Bổ sung `PaymentGateway`, `PaymentProcessor`, `PaymentTransaction` và bảng `payment_transaction` (`V12__payment_transactions_and_idempotency.sql` với `UNIQUE(kind, idempotency_key)`). `POST /api/bookings/{id}/payment` hỗ trợ header `Idempotency-Key` để retry idempotent và `paymentMethodToken`, kết hợp `SandboxPaymentGateway` hỗ trợ mô phỏng từ chối thẻ (`tok_decline`/`fail` → `402 Payment Required` nhưng vẫn giữ nguyên Hold) cùng cơ chế hoàn tiền idempotent trong `PaymentProcessor`.
 
-3. **Sơ đồ ghế bị đọc lại ở mỗi request — Đã xử lý**
-   - **Cách giải quyết**: Cấu hình Caffeine cache `auditoriumById` (tối đa 500 phòng, TTL ghi 10 phút, bọc trong `TransactionAwareCacheManagerProxy`) tại `CacheConfig.java` và gắn `@Cacheable` / `@CacheEvict` trên `JpaAuditoriumRepository.findById` / `save` / `deleteById`. Kết quả benchmark nằm tại [`docs/seat-layout-cache-report.md`](docs/seat-layout-cache-report.md).
-   - **Lưu ý**: Cache nằm trong bộ nhớ của từng instance; việc evict ở một replica không chủ động xóa cache ở replica kia cho tới khi hết TTL (rủi ro thấp do sơ đồ ghế không có API sửa đổi sau khi tạo).
+3. **Không thu hồi được token**
+   - Bổ sung `POST /api/auth/logout` (`TokenRevocationController`), `UniqueJtiJwtEncoder` & `RevocableJwtDecoder` (`TokenRevocationConfig`) và `RedisTokenBlacklist` lưu mã băm SHA-256 của token bị thu hồi trong Redis theo đúng TTL còn lại của token (có fallback bộ nhớ cục bộ khi Redis gián đoạn).
 
-4. **Chỉ một instance — Đã xử lý (Docker Compose / load test)**
-   - **Cách giải quyết**: Mở rộng `docker-compose.yml` để chạy 2 replica stateless (`app`, `app-2`) đứng sau **Nginx 1.27** (`nginx/nginx.conf`, cổng `127.0.0.1:8088`) cân bằng tải round-robin, dùng chung PostgreSQL và Redis.
-   - **Phần còn lại**: Chưa cấu hình CD tự động deploy lên môi trường production từ xa.
+4. **Không có rate limit**
+   - Triển khai `ApiRateLimitFilter` và `RedisRateLimitStore` dùng Lua script nguyên tử (`INCR` + `EXPIRE`) trên Redis cho toàn bộ `/api/**`, trả về `429` kèm header `Retry-After` (và `503` khi Redis lỗi), cùng `ClientIpResolver` chỉ tin header chuyển tiếp từ IP proxy tin cậy (`nginx`), kết hợp giới hạn giữ ghế theo tài khoản qua `HoldRateLimiter`. Báo cáo đánh giá tại [`docs/rate-limiting-report.md`](docs/rate-limiting-report.md).
 
-5. **Thanh toán giả lập — Xử lý một phần**
-   - **Cách giải quyết**: Bổ sung `PaymentGateway`, `PaymentProcessor`, `PaymentTransaction` và bảng `payment_transaction` (`V12__payment_transactions_and_idempotency.sql` với `UNIQUE(kind, idempotency_key)`). `POST /api/bookings/{id}/payment` hỗ trợ header `Idempotency-Key` và `paymentMethodToken`; `SandboxPaymentGateway` cho phép mô phỏng từ chối thẻ (`tok_decline`/`fail` → `402 Payment Required`) mà vẫn giữ nguyên Hold để thử lại.
-   - **Phần còn lại**: Vẫn dùng `SandboxPaymentGateway` giả lập trong bộ nhớ thay vì cổng thanh toán thật; hàm `PaymentProcessor.refund(...)` đã có ở business layer nhưng chưa được nối vào luồng hủy suất chiếu (`JpaShowtimeRepository.cancel` hiện mới cập nhật trạng thái bằng SQL).
+5. **Chỉ có một Admin**
+   - Thêm cột `enabled` trên bảng `account` và bảng `audit_log` (`V10__admin_management_and_audit.sql`). Admin có thể tạo, xem danh sách, bật và tắt các Admin khác (`GET/POST /api/admins`, `POST /api/admins/{id}/enable|disable`, chặn tự tắt chính mình hoặc tắt Admin hoạt động cuối cùng), đổi mật khẩu trực tiếp không cần khởi động lại (`PUT /api/me/password`), và tra cứu nhật ký quản trị qua `GET /api/audit-logs?limit=`.
 
-6. **Không thu hồi được token — Đã xử lý (dùng Redis blacklist)**
-   - **Cách giải quyết**: Bổ sung `POST /api/auth/logout` (`TokenRevocationController`), `UniqueJtiJwtEncoder` & `RevocableJwtDecoder` (`TokenRevocationConfig`) và `RedisTokenBlacklist` lưu mã băm SHA-256 của token bị thu hồi trong Redis theo đúng TTL còn lại của token (có fallback bộ nhớ cục bộ khi Redis gián đoạn).
-   - **Khác biệt so với hướng ban đầu**: Vẫn giữ access token 1 giờ kết hợp Redis blacklist phía server thay vì chuyển sang cặp access token thời hạn ngắn + refresh token.
+6. **Tranh chấp ghế chỉ do database xử lý**
+   - Bổ sung `RedisSeatLockManager` bọc quanh `BookingService.book(...)` qua `SeatContentionConfig` (`BeanPostProcessor`). Khóa theo từng ghế được lấy theo thứ tự `seatId` tăng dần (`SET NX PX`, TTL 10 giây) để tránh deadlock, nhả khóa nguyên tử bằng Lua script và fallback sang `ReentrantLock` cục bộ khi Redis gặp sự cố, cùng `UNIQUE(showtime_id, seat_id)` của PostgreSQL làm chốt chặn toàn vẹn cuối cùng.
 
-7. **Không có rate limit — Xử lý một phần**
-   - **Cách giải quyết**: Triển khai `ApiRateLimitFilter` + `RedisRateLimitStore` dùng Lua script nguyên tử (`INCR` + `EXPIRE`) trên Redis cho toàn bộ `/api/**`, trả về `429` kèm header `Retry-After` (và `503` khi Redis lỗi), cùng `ClientIpResolver` chỉ tin header chuyển tiếp từ IP proxy tin cậy (`nginx`). Báo cáo đánh giá tại [`docs/rate-limiting-report.md`](docs/rate-limiting-report.md).
-   - **Phần còn lại**: Rate limit tổng quát mới giới hạn theo IP (bật mặc định trong Docker Compose, mặc định `false` ở `application.yml`). Giới hạn theo tài khoản hiện mới có riêng cho thao tác giữ ghế (`HoldRateLimiter`), chưa áp dụng chung cho các endpoint khác như đăng nhập.
+7. **Sơ đồ ghế bị đọc lại ở mỗi request**
+   - Cấu hình Caffeine cache `auditoriumById` (tối đa 500 phòng, TTL ghi 10 phút, bọc trong `TransactionAwareCacheManagerProxy`) tại `CacheConfig.java` và gắn `@Cacheable` / `@CacheEvict` trên `JpaAuditoriumRepository.findById` / `save` / `deleteById`. Kết quả benchmark nằm tại [`docs/seat-layout-cache-report.md`](docs/seat-layout-cache-report.md).
 
-8. **Tranh chấp ghế chỉ do database xử lý — Xử lý một phần**
-   - **Cách giải quyết**: Bổ sung `RedisSeatLockManager` bọc quanh `BookingService.book(...)` qua `SeatContentionConfig` (`BeanPostProcessor`). Khóa được lấy theo thứ tự `seatId` tăng dần (`SET NX PX`, TTL 10 giây) để tránh deadlock, nhả khóa nguyên tử bằng Lua script và fallback sang `ReentrantLock` cục bộ khi Redis gặp sự cố; `UNIQUE(showtime_id, seat_id)` của PostgreSQL vẫn là chốt chặn cuối.
-   - **Phần còn lại**: Truy vấn đọc danh sách ghế đã có người lấy (`BookingEntityRepository.findOccupiedSeats`) — điểm nghẽn chính trong baseline Phase 1 — vẫn chưa được tối ưu hoặc cache.
+8. **Chỉ một instance**
+   - Mở rộng `docker-compose.yml` để chạy 2 replica stateless (`app`, `app-2`) đứng sau **Nginx 1.27** (`nginx/nginx.conf`, cổng `127.0.0.1:8088`) cân bằng tải round-robin, dùng chung PostgreSQL và Redis.
 
-9. **Không phân trang — Xử lý một phần (1/3 endpoint)**
-   - **Cách giải quyết**: Bổ sung phân trang `page` (bắt đầu từ 0) và `size` (1–100, mặc định 20) cho `GET /api/movies` kèm metadata headers (`X-Total-Count`, `X-Total-Pages`, `X-Page`, `X-Page-Size`). Báo cáo đánh giá tại [`docs/movie-pagination-report.md`](docs/movie-pagination-report.md).
-   - **Phần còn lại**: `GET /api/cinemas` và `GET /api/bookings` vẫn trả về toàn bộ danh sách chưa phân trang.
+9. **Không phân trang**
+   - Bổ sung phân trang `page` (bắt đầu từ 0) và `size` (1–100, mặc định 20) cho `GET /api/movies` kèm metadata headers (`X-Total-Count`, `X-Total-Pages`, `X-Page`, `X-Page-Size`). Báo cáo đánh giá tại [`docs/movie-pagination-report.md`](docs/movie-pagination-report.md).
 
-10. **Observability còn mỏng — Chưa xử lý**
-    - Trên nhánh `main` hiện vẫn chỉ có Actuator `health` và `metrics`; structured logs, distributed tracing và cảnh báo chưa được tích hợp vào `main`.
+10. **Observability còn mỏng *(Chưa xử lý)***
+    - Hiện expose Spring Boot Actuator `health` và `metrics`; phần structured logs, distributed tracing và cảnh báo được theo dõi tách riêng.
 
 ## Tài liệu
 

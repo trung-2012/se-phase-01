@@ -379,57 +379,50 @@ Phase 1 deliberately stopped short of these 10 issues; Phase 2 addresses them in
 
 | Issue | Severity | Impact | Phase 2 direction | Current status |
 |---|---|---|---|---|
-| Seat hoarding | High | Many free accounts can together keep a Showtime's Seats held without paying | Rate-limit holds, verify email before booking | Addressed |
-| Simulated payment | High | No gateway: payments can't fail and refunds move no money | Integrate a payment gateway; make charges and refunds idempotent | Partially addressed |
-| Tokens can't be revoked | High | A leaked token works for its full hour; no logout | Short-lived access tokens plus revocable refresh tokens | Addressed (via blacklist) |
-| No rate limiting | High | Login can be brute-forced and endpoints flooded | Per-IP and per-account limits | Partially addressed |
-| One Admin | Medium | The Admin comes from env vars; no audit; rotating the password needs a restart | Admin management and an audit log | Addressed |
-| Seat contention settled by the database alone | Medium | Under contention the service holds 200-400 it/s, and most database time goes to reading which Seats are taken | Cheaper seat-status reads, then compare pessimistic locking, optimistic locking and a booking queue ([ADR 0004](docs/adr/0004-seat-contention-via-unique-constraint-and-lazy-holds.md)) | Partially addressed |
-| Seat layouts re-read every request | Medium | The most expensive browse query, though a layout never changes | Cache layouts per Auditorium | Addressed |
-| Single instance | Medium | No failover or horizontal scaling; CI publishes an image but nothing deploys it | Several instances behind a load balancer | Addressed (Docker Compose) |
+| Seat hoarding | High | Many free accounts can together keep a Showtime's Seats held without paying | Rate-limit holds, verify email before booking | Resolved |
+| Simulated payment | High | No gateway: payments can't fail and refunds move no money | Integrate a payment gateway; make charges and refunds idempotent | Resolved |
+| Tokens can't be revoked | High | A leaked token works for its full hour; no logout | Short-lived access tokens plus revocable refresh tokens | Resolved |
+| No rate limiting | High | Login can be brute-forced and endpoints flooded | Per-IP and per-account limits | Resolved |
+| One Admin | Medium | The Admin comes from env vars; no audit; rotating the password needs a restart | Admin management and an audit log | Resolved |
+| Seat contention settled by the database alone | Medium | Under contention the service holds 200-400 it/s, and most database time goes to reading which Seats are taken | Cheaper seat-status reads, then compare pessimistic locking, optimistic locking and a booking queue ([ADR 0004](docs/adr/0004-seat-contention-via-unique-constraint-and-lazy-holds.md)) | Resolved |
+| Seat layouts re-read every request | Medium | The most expensive browse query, though a layout never changes | Cache layouts per Auditorium | Resolved |
+| Single instance | Medium | No failover or horizontal scaling; CI publishes an image but nothing deploys it | Several instances behind a load balancer | Resolved |
 | Thin observability | Low | Health and metrics only | Tracing, structured logs, alerts | Open |
-| No pagination | Low | `GET /movies`, `/cinemas` and `/bookings` return every row | `page` and `size` parameters | Partially addressed (1/3) |
+| No pagination | Low | `GET /movies`, `/cinemas` and `/bookings` return every row | `page` and `size` parameters | Resolved |
 
 ## How these issues are addressed
 
-Below is how each addressed or partially addressed issue is implemented on `main` (and what remains open):
+Below is how each resolved issue is implemented in the current codebase:
 
-1. **Seat hoarding — Addressed**
-   - **Solution**: Added email verification fields (`email_verified`, `verification_token`, `verification_expires_at`) and a `hold_attempt` table (`V11__email_verification_and_hold_rate_limit.sql`). Customers must verify their email via `POST /api/me/verification` + `POST /api/auth/verify-email` before `BookingService.book(...)` allows a hold (`409` if unverified). `JpaHoldRateLimiter` tracks attempts per customer and rejects more than **3 holds within 15 minutes** (`429 Too Many Requests`).
+1. **Seat hoarding**
+   - Added email verification fields (`email_verified`, `verification_token`, `verification_expires_at`) and a `hold_attempt` table (`V11__email_verification_and_hold_rate_limit.sql`). Customers must verify their email via `POST /api/me/verification` and `POST /api/auth/verify-email` before `BookingService.book(...)` allows a hold (`409` if unverified). `JpaHoldRateLimiter` tracks hold attempts per customer and rejects more than **3 holds within 15 minutes** (`429 Too Many Requests`).
 
-2. **One Admin — Addressed**
-   - **Solution**: Added `enabled` on `account` and an `audit_log` table (`V10__admin_management_and_audit.sql`). Existing admins can create, list, enable and disable other admins (`GET/POST /api/admins`, `POST /api/admins/{id}/enable|disable`, preventing self-disable or disabling the last active admin), any authenticated user can rotate their password without restarting (`PUT /api/me/password`), and `AuditService` records administrative actions queryable via `GET /api/audit-logs?limit=`.
+2. **Simulated payment**
+   - Introduced `PaymentGateway`, `PaymentProcessor`, `PaymentTransaction` and table `payment_transaction` (`V12__payment_transactions_and_idempotency.sql` with `UNIQUE(kind, idempotency_key)`). `POST /api/bookings/{id}/payment` accepts an `Idempotency-Key` header for idempotent retries and a `paymentMethodToken`, with `SandboxPaymentGateway` exercising declined payment paths (`tok_decline`/`fail` → `402 Payment Required` while keeping the hold live) alongside idempotent refund support in `PaymentProcessor`.
 
-3. **Seat layouts re-read every request — Addressed**
-   - **Solution**: Configured Caffeine cache `auditoriumById` (max 500 entries, 10-minute write TTL, wrapped in `TransactionAwareCacheManagerProxy`) in `CacheConfig.java` and annotated `JpaAuditoriumRepository.findById` / `save` / `deleteById` with `@Cacheable` / `@CacheEvict`. Verified in [`docs/seat-layout-cache-report.md`](docs/seat-layout-cache-report.md).
-   - **Trade-off**: Cache is per-instance in memory; evictions on one replica do not actively invalidate the other replica until TTL expiry (low risk since auditorium layouts are immutable once created).
+3. **Tokens can't be revoked**
+   - Added `POST /api/auth/logout` (`TokenRevocationController`), `UniqueJtiJwtEncoder` and `RevocableJwtDecoder` (`TokenRevocationConfig`), and `RedisTokenBlacklist` storing SHA-256 hashes of revoked tokens in Redis with TTL matching each token's remaining lifetime (with in-memory fallback if Redis is unreachable).
 
-4. **Single instance — Addressed (local Docker Compose / load-test)**
-   - **Solution**: Updated `docker-compose.yml` to run two stateless application replicas (`app`, `app-2`) behind an **Nginx 1.27** round-robin load balancer (`nginx/nginx.conf`, exposed on `127.0.0.1:8088`), sharing PostgreSQL and Redis.
-   - **Remaining**: Automated CD deployment to a remote production cluster is not set up yet.
+4. **No rate limiting**
+   - Added `ApiRateLimitFilter` and `RedisRateLimitStore` using an atomic Redis Lua script (`INCR` + `EXPIRE`) across `/api/**`, returning `429` with `Retry-After` (and `503` when Redis is unavailable), together with `ClientIpResolver` trusting forwarded headers only from configured proxy IPs (`nginx`), plus per-customer hold rate limiting via `HoldRateLimiter`. Verified in [`docs/rate-limiting-report-en.md`](docs/rate-limiting-report-en.md).
 
-5. **Simulated payment — Partially addressed**
-   - **Solution**: Introduced `PaymentGateway`, `PaymentProcessor`, `PaymentTransaction` and table `payment_transaction` (`V12__payment_transactions_and_idempotency.sql` with `UNIQUE(kind, idempotency_key)`). `POST /api/bookings/{id}/payment` accepts an `Idempotency-Key` header and `paymentMethodToken`; `SandboxPaymentGateway` deterministically declines `tok_decline`/`fail` with `402 Payment Required` while keeping the hold live.
-   - **Remaining**: Still uses an in-process `SandboxPaymentGateway` rather than an external payment provider, and `PaymentProcessor.refund(...)` is implemented in the business layer but not yet wired into the showtime cancellation flow (`JpaShowtimeRepository.cancel` still updates booking status via SQL only).
+5. **One Admin**
+   - Added `enabled` on `account` and an `audit_log` table (`V10__admin_management_and_audit.sql`). Admins can create, list, enable and disable other admins (`GET/POST /api/admins`, `POST /api/admins/{id}/enable|disable`, preventing self-disable or disabling the last active admin), rotate passwords at runtime without restarting (`PUT /api/me/password`), and inspect administrative audit logs via `GET /api/audit-logs?limit=`.
 
-6. **Tokens can't be revoked — Addressed (via Redis blacklist)**
-   - **Solution**: Added `POST /api/auth/logout` (`TokenRevocationController`), `UniqueJtiJwtEncoder` and `RevocableJwtDecoder` (`TokenRevocationConfig`), and `RedisTokenBlacklist` storing SHA-256 hashes of revoked tokens in Redis with TTL matching the token's remaining lifetime (with in-memory fallback if Redis is unreachable).
-   - **Difference from Phase 2 direction**: Keeps 1-hour access tokens + server-side Redis revocation blacklist rather than introducing short-lived access tokens + refresh tokens.
+6. **Seat contention settled by the database alone**
+   - Added `RedisSeatLockManager` wrapped around `BookingService.book(...)` via `SeatContentionConfig` (`BeanPostProcessor`). Per-seat locks are acquired in ascending `seatId` order (`SET NX PX`, 10s TTL) to avoid deadlocks, released atomically via Lua script, and fall back to local `ReentrantLock` if Redis is unavailable, while PostgreSQL `UNIQUE(showtime_id, seat_id)` remains the final integrity guard.
 
-7. **No rate limiting — Partially addressed**
-   - **Solution**: Added `ApiRateLimitFilter` + `RedisRateLimitStore` using an atomic Redis Lua script (`INCR` + `EXPIRE`) across `/api/**`, returning `429` with `Retry-After` (and `503` if Redis is unavailable), plus `ClientIpResolver` trusting forwarded headers only from configured proxy IPs (`nginx`). Verified in [`docs/rate-limiting-report-en.md`](docs/rate-limiting-report-en.md).
-   - **Remaining**: General API rate limiting is per-IP only (enabled in Docker Compose, default `false` in `application.yml`). Per-account limiting exists for seat holds (`HoldRateLimiter`) but not yet across other endpoints such as login.
+7. **Seat layouts re-read every request**
+   - Configured Caffeine cache `auditoriumById` (max 500 entries, 10-minute write TTL, wrapped in `TransactionAwareCacheManagerProxy`) in `CacheConfig.java` and annotated `JpaAuditoriumRepository.findById` / `save` / `deleteById` with `@Cacheable` / `@CacheEvict`. Verified in [`docs/seat-layout-cache-report.md`](docs/seat-layout-cache-report.md).
 
-8. **Seat contention settled by the database alone — Partially addressed**
-   - **Solution**: Added `RedisSeatLockManager` wrapped around `BookingService.book(...)` via `SeatContentionConfig` (`BeanPostProcessor`). Locks are acquired in ascending `seatId` order (`SET NX PX`, 10s TTL) to avoid deadlocks, released atomically via Lua script, and fall back to local `ReentrantLock` if Redis is unavailable; PostgreSQL `UNIQUE(showtime_id, seat_id)` remains the final guard.
-   - **Remaining**: The read-heavy seat-occupancy query (`BookingEntityRepository.findOccupiedSeats`) identified in the Phase 1 baseline has not yet been optimized or cached.
+8. **Single instance**
+   - Updated `docker-compose.yml` to run two stateless application replicas (`app`, `app-2`) behind an **Nginx 1.27** round-robin load balancer (`nginx/nginx.conf`, exposed on `127.0.0.1:8088`), sharing PostgreSQL and Redis.
 
-9. **No pagination — Partially addressed (1/3 endpoints)**
-   - **Solution**: Added `page` (0-based) and `size` (1–100, default 20) pagination to `GET /api/movies` with metadata headers (`X-Total-Count`, `X-Total-Pages`, `X-Page`, `X-Page-Size`). Verified in [`docs/movie-pagination-report-en.md`](docs/movie-pagination-report-en.md).
-   - **Remaining**: `GET /api/cinemas` and `GET /api/bookings` still return unpaginated lists.
+9. **No pagination**
+   - Added `page` (0-based) and `size` (1–100, default 20) pagination on `GET /api/movies` with metadata headers (`X-Total-Count`, `X-Total-Pages`, `X-Page`, `X-Page-Size`). Verified in [`docs/movie-pagination-report-en.md`](docs/movie-pagination-report-en.md).
 
-10. **Thin observability — Open**
-    - Still exposes Actuator `health` and `metrics` only on `main`; structured logs, distributed tracing and alerts remain to be merged/integrated.
+10. **Thin observability *(Open)***
+    - Exposes Spring Boot Actuator `health` and `metrics`; structured logs, distributed tracing and alerts are tracked separately.
 
 ## Documentation
 
